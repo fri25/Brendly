@@ -1,0 +1,113 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { formatInTimeZone } from "date-fns-tz";
+import { fr } from "date-fns/locale";
+import { BoutonSupprimer } from "@/components/bouton-supprimer";
+import { Badge, Carte, LienRetour } from "@/components/ui";
+import { estUuid, exigerSalon } from "@/lib/salon";
+import { t } from "@/lib/textes";
+import { changerStatut, deplacerRdvSalon } from "../actions";
+import { BoutonStatut, FormulaireDeplacement } from "../formulaires";
+
+export const metadata: Metadata = { title: t.agenda.detail };
+
+type Rdv = {
+  id: string;
+  debut: string;
+  fin: string;
+  statut: keyof typeof t.statuts;
+  origine: "en_ligne" | "salon";
+  coiffeur_id: string;
+  token_public: string;
+  clients: { nom: string; telephone: string; email: string | null } | null;
+  services: { nom: string } | null;
+  coiffeurs: { nom: string } | null;
+};
+
+export default async function PageRdv({ params }: { params: Promise<{ salonId: string; rdvId: string }> }) {
+  const { salonId, rdvId } = await params;
+  if (!estUuid(rdvId)) notFound();
+  const { salon, supabase } = await exigerSalon(salonId);
+
+  const [{ data: rdv }, { data: coiffeurs }] = await Promise.all([
+    supabase
+      .from("rendez_vous")
+      .select("id, debut, fin, statut, origine, coiffeur_id, token_public, clients(nom, telephone, email), services(nom), coiffeurs(nom)")
+      .eq("id", rdvId)
+      .eq("salon_id", salon.id)
+      .maybeSingle<Rdv>(),
+    supabase.from("coiffeurs").select("id, nom").eq("salon_id", salon.id).eq("actif", true).order("nom"),
+  ]);
+  if (!rdv) notFound();
+
+  const fuseau = salon.fuseau_horaire;
+  const jour = formatInTimeZone(rdv.debut, fuseau, "yyyy-MM-dd");
+  const actif = rdv.statut === "en_attente" || rdv.statut === "confirme";
+  const statut = (cible: "confirme" | "termine" | "absent" | "annule") => changerStatut.bind(null, salon.id, rdv.id, cible);
+  const lienClient = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/${salon.slug}/rdv/${rdv.token_public}`;
+  const ta = t.agenda;
+
+  return (
+    <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
+      <LienRetour href={`/dashboard/${salon.id}/agenda?date=${jour}`} />
+
+      <Carte className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">{rdv.services?.nom}</h1>
+          <span className="flex gap-1">
+            <Badge ton="marque">{t.statuts[rdv.statut]}</Badge>
+            {rdv.origine === "en_ligne" && <Badge>{ta.enLigne}</Badge>}
+          </span>
+        </div>
+        <p className="capitalize">{formatInTimeZone(rdv.debut, fuseau, "EEEE d MMMM yyyy", { locale: fr })}</p>
+        <p className="text-2xl font-bold">
+          {formatInTimeZone(rdv.debut, fuseau, "HH:mm")} – {formatInTimeZone(rdv.fin, fuseau, "HH:mm")}
+        </p>
+        <p className="text-attenue">
+          {ta.coiffeur} : {rdv.coiffeurs?.nom}
+        </p>
+        <div className="flex flex-col gap-0.5 rounded-xl bg-fond px-4 py-3">
+          <span className="font-medium">{rdv.clients?.nom}</span>
+          {rdv.clients?.telephone && (
+            <a href={`tel:${rdv.clients.telephone}`} className="text-sm font-semibold text-marque hover:underline">
+              {rdv.clients.telephone}
+            </a>
+          )}
+          {rdv.clients?.email && <span className="text-sm text-attenue">{rdv.clients.email}</span>}
+        </div>
+        {actif && (
+          <p className="text-xs text-attenue">
+            {ta.lienClient} : <span className="break-all font-mono">{lienClient}</span>
+          </p>
+        )}
+      </Carte>
+
+      <div className="grid grid-cols-2 gap-3">
+        {rdv.statut === "en_attente" && <BoutonStatut action={statut("confirme")} libelle={ta.confirmer} variante="plein" />}
+        {rdv.statut === "confirme" && (
+          <>
+            <BoutonStatut action={statut("termine")} libelle={ta.terminer} variante="plein" />
+            <BoutonStatut action={statut("absent")} libelle={ta.absent} />
+          </>
+        )}
+        {(rdv.statut === "termine" || rdv.statut === "absent") && <BoutonStatut action={statut("confirme")} libelle={ta.retablir} />}
+      </div>
+
+      {actif && (
+        <>
+          <Carte className="flex flex-col gap-4">
+            <h2 className="text-lg font-bold">{ta.deplacer}</h2>
+            <FormulaireDeplacement
+              action={deplacerRdvSalon.bind(null, salon.id, rdv.id)}
+              coiffeurs={coiffeurs ?? []}
+              coiffeurId={rdv.coiffeur_id}
+              date={jour}
+              heure={formatInTimeZone(rdv.debut, fuseau, "HH:mm")}
+            />
+          </Carte>
+          <BoutonSupprimer action={statut("annule")} libelle={ta.annuler} confirmation={ta.confirmerAnnulation} />
+        </>
+      )}
+    </div>
+  );
+}

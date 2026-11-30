@@ -1,0 +1,277 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { formatInTimeZone } from "date-fns-tz";
+import { fr } from "date-fns/locale";
+import { ChoixCreneau, type CreneauApi } from "@/components/choix-creneau";
+import { Alerte, Bouton, CaseACocher, Champ } from "@/components/ui";
+import { formaterDuree, formaterPrix } from "@/lib/format";
+import { t } from "@/lib/textes";
+import type { Vitrine } from "@/lib/vitrine";
+
+const tp = t.parcours;
+
+/** Étape du parcours : résumé une fois validée, contenu tant qu'elle est en cours. */
+function Etape({
+  numero,
+  titre,
+  resume,
+  ouverte,
+  onModifier,
+  children,
+}: {
+  numero: number;
+  titre: string;
+  resume?: ReactNode;
+  ouverte: boolean;
+  onModifier?: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-bordure bg-surface p-4" aria-current={ouverte ? "step" : undefined}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <span className={`flex size-7 items-center justify-center rounded-full text-sm ${ouverte ? "bg-marque text-white" : "bg-bordure/60"}`}>
+            {numero}
+          </span>
+          {titre}
+        </h2>
+        {!ouverte && resume && onModifier && (
+          <button type="button" onClick={onModifier} className="text-sm font-semibold text-marque hover:underline">
+            {tp.modifier}
+          </button>
+        )}
+      </div>
+      {ouverte ? children : resume && <div className="text-sm text-attenue">{resume}</div>}
+    </section>
+  );
+}
+
+export function ParcoursReservation({
+  vitrine,
+  aujourdhui,
+  serviceInitial,
+  modeleInitial,
+}: {
+  vitrine: Vitrine;
+  aujourdhui: string;
+  serviceInitial: string | null;
+  modeleInitial: string | null;
+}) {
+  const { salon, services, coiffeurs, coiffeursParService, modeles } = vitrine;
+  const router = useRouter();
+
+  const modeleDepart = modeles.find((m) => m.id === modeleInitial && m.service_id) ?? null;
+  const serviceDepart = modeleDepart?.service_id ?? (services.some((s) => s.id === serviceInitial) ? serviceInitial : null);
+
+  const [serviceId, setServiceId] = useState<string | null>(serviceDepart);
+  const [modeleId, setModeleId] = useState<string | null>(modeleDepart?.id ?? null);
+  // undefined = pas encore choisi ; null = sans préférence
+  const [coiffeurId, setCoiffeurId] = useState<string | null | undefined>(undefined);
+  const [creneau, setCreneau] = useState<CreneauApi | null>(null);
+  const [etape, setEtape] = useState(serviceDepart ? 2 : 1);
+  const [version, setVersion] = useState(0);
+  const [envoi, setEnvoi] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [erreurs, setErreurs] = useState<Record<string, string>>({});
+
+  const service = services.find((s) => s.id === serviceId) ?? null;
+  const modele = modeles.find((m) => m.id === modeleId) ?? null;
+  const reservables = services.filter((s) => coiffeursParService[s.id]?.length);
+  const eligibles = coiffeurs.filter((c) => serviceId && coiffeursParService[serviceId]?.includes(c.id));
+  const prix = modele?.prix ?? service?.prix ?? null;
+  const duree = modele?.duree_min ?? service?.duree_min ?? null;
+  const nomCoiffeur = (id: string | null | undefined) => coiffeurs.find((c) => c.id === id)?.nom ?? tp.sansPreference;
+  const heure = (iso: string) => formatInTimeZone(iso, salon.fuseau_horaire, "EEEE d MMMM 'à' HH:mm", { locale: fr });
+
+  function choisirService(id: string) {
+    setServiceId(id);
+    setModeleId(null);
+    setCoiffeurId(undefined);
+    setCreneau(null);
+    setEtape(2);
+  }
+
+  function choisirCoiffeur(id: string | null) {
+    setCoiffeurId(id);
+    setCreneau(null);
+    setEtape(3);
+  }
+
+  async function envoyer(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!creneau) return;
+    const f = new FormData(e.currentTarget);
+    setEnvoi(true);
+    setMessage(null);
+    setErreurs({});
+    try {
+      const reponse = await fetch("/api/reservations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: salon.slug,
+          serviceId: modele ? null : serviceId,
+          modeleId,
+          // « Sans préférence » : null, le serveur attribue un coiffeur libre au moment de la réservation.
+          coiffeurId: coiffeurId ?? null,
+          debut: creneau.debut,
+          nom: f.get("nom"),
+          telephone: f.get("telephone"),
+          email: f.get("email") || undefined,
+          consentementSms: f.get("consentement") !== null,
+        }),
+      });
+      const corps = await reponse.json();
+      if (reponse.ok) {
+        router.push(`/${salon.slug}/rdv/${corps.token}`);
+        return;
+      }
+      if (reponse.status === 409) {
+        // Créneau pris entre-temps : retour au choix de l'heure avec une liste à jour.
+        setCreneau(null);
+        setVersion((v) => v + 1);
+        setEtape(3);
+      }
+      setErreurs(corps.erreurs ?? {});
+      setMessage(corps.erreur ?? t.commun.erreur);
+    } catch {
+      setMessage(t.commun.erreur);
+    }
+    setEnvoi(false);
+  }
+
+  const requete: Record<string, string> = modeleId ? { modele: modeleId } : serviceId ? { service: serviceId } : {};
+  if (coiffeurId) requete.coiffeur = coiffeurId;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {message && etape !== 4 && <Alerte type="erreur">{message}</Alerte>}
+
+      <Etape
+        numero={1}
+        titre={tp.etapePrestation}
+        ouverte={etape === 1}
+        onModifier={() => setEtape(1)}
+        resume={
+          service && (
+            <>
+              <span className="font-medium text-texte">{modele ? modele.titre : service.nom}</span>
+              {" · "}
+              {[formaterDuree(duree), formaterPrix(prix, salon.devise)].filter(Boolean).join(" · ")}
+            </>
+          )
+        }
+      >
+        {reservables.length === 0 ? (
+          <p className="text-sm text-attenue">{t.erreursReservation.prestation_inconnue}</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {reservables.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => choisirService(s.id)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-bordure px-4 py-3 text-left hover:border-marque"
+                >
+                  <span className="flex flex-col">
+                    <span className="font-medium">{s.nom}</span>
+                    <span className="text-sm text-attenue">{formaterDuree(s.duree_min)}</span>
+                  </span>
+                  <span className="shrink-0 font-semibold">{formaterPrix(s.prix, salon.devise)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Etape>
+
+      {etape >= 2 && (
+        <Etape
+          numero={2}
+          titre={tp.etapeCoiffeur}
+          ouverte={etape === 2}
+          onModifier={() => setEtape(2)}
+          resume={coiffeurId !== undefined && nomCoiffeur(coiffeurId)}
+        >
+          {eligibles.length === 0 ? (
+            <p className="text-sm text-attenue">{tp.aucunCoiffeur}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {[{ id: null, nom: tp.sansPreference, aide: tp.sansPreferenceAide }, ...eligibles.map((c) => ({ id: c.id, nom: c.nom, aide: c.specialites.join(" · ") }))].map((c) => (
+                <li key={c.id ?? "sans"}>
+                  <button
+                    type="button"
+                    onClick={() => choisirCoiffeur(c.id)}
+                    className="flex w-full flex-col rounded-xl border border-bordure px-4 py-3 text-left hover:border-marque"
+                  >
+                    <span className="font-medium">{c.nom}</span>
+                    {c.aide && <span className="text-sm text-attenue">{c.aide}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Etape>
+      )}
+
+      {etape >= 3 && (
+        <Etape
+          numero={3}
+          titre={tp.etapeCreneau}
+          ouverte={etape === 3}
+          onModifier={() => setEtape(3)}
+          resume={creneau && heure(creneau.debut)}
+        >
+          <ChoixCreneau
+            slug={salon.slug}
+            fuseau={salon.fuseau_horaire}
+            aujourdhui={aujourdhui}
+            joursMax={salon.delai_max_reservation_j}
+            requete={requete}
+            choisi={creneau?.debut ?? null}
+            onChangerDate={() => setCreneau(null)}
+            onChoisir={(c) => {
+              setCreneau(c);
+              setMessage(null);
+              setEtape(4);
+            }}
+            version={version}
+          />
+        </Etape>
+      )}
+
+      {etape === 4 && creneau && (
+        <Etape numero={4} titre={tp.etapeCoordonnees} ouverte>
+          <p className="rounded-xl bg-fond px-4 py-3 text-sm">
+            <span className="font-medium">{modele ? modele.titre : service?.nom}</span>
+            <br />
+            {heure(creneau.debut)}
+            {coiffeurId && ` ${tp.avec} ${nomCoiffeur(coiffeurId)}`}
+          </p>
+          <form onSubmit={envoyer} className="flex flex-col gap-4" noValidate>
+            {message && <Alerte type="erreur">{message}</Alerte>}
+            <Champ label={tp.nom} name="nom" autoComplete="name" required erreur={erreurs.nom} />
+            <Champ
+              label={tp.telephone}
+              name="telephone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+              aide={tp.telephoneAide}
+              erreur={erreurs.telephone}
+            />
+            <Champ label={tp.email} name="email" type="email" inputMode="email" autoComplete="email" erreur={erreurs.email} />
+            {/* Consentement actif : jamais pré-coché. */}
+            <CaseACocher label={tp.consentement} name="consentement" />
+            <Bouton type="submit" disabled={envoi}>
+              {envoi ? t.commun.enCours : tp.confirmer}
+            </Bouton>
+          </form>
+        </Etape>
+      )}
+    </div>
+  );
+}

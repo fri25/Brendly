@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { invaliderVitrine } from "@/lib/invalidation";
 import type { EtatAction } from "@/lib/etat-action";
 import { synchroniserCoiffeursServices } from "@/lib/liaisons";
 import { estUuid, exigerSalon } from "@/lib/salon";
@@ -66,6 +67,7 @@ export async function enregistrerService(
   const { error: eLiaisons } = await synchroniserCoiffeursServices(supabase, salon.id, "service", id, res.data.coiffeurs);
   if (eLiaisons) return { message: t.commun.erreur };
 
+  invaliderVitrine(salon.id);
   redirect(`/dashboard/${salon.id}/services`);
 }
 
@@ -86,5 +88,6 @@ export async function supprimerService(salonId: string, serviceId: string): Prom
     // 23503 : encore référencé (rendez-vous créé entre-temps)
     return { message: error.code === "23503" ? t.services.suppressionImpossible : t.commun.erreur };
   }
+  invaliderVitrine(salon.id);
   redirect(`/dashboard/${salon.id}/services`);
 }

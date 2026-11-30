@@ -3,7 +3,10 @@ import path from "node:path";
 
 export default defineConfig(({ mode }) => ({
   resolve: {
-    alias: { "@": path.resolve(import.meta.dirname, ".") },
+    alias: {
+      "@": path.resolve(import.meta.dirname, "."),
+      "server-only": path.resolve(import.meta.dirname, "tests/stub-server-only.ts"),
+    },
   },
   test: {
     // Charge .env, .env.local, .env.test, .env.test.local

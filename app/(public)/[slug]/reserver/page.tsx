@@ -1,11 +1,40 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { formatInTimeZone } from "date-fns-tz";
 import { t } from "@/lib/textes";
+import { chargerVitrine } from "@/lib/vitrine";
+import { ParcoursReservation } from "./parcours";
 
-// TODO étape 3 : Réserver
-export default function Page() {
+export const metadata: Metadata = { title: t.parcours.titre };
+
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ service?: string; modele?: string }>;
+};
+
+export default async function PageReserver({ params, searchParams }: Props) {
+  const [{ slug }, { service, modele }] = await Promise.all([params, searchParams]);
+  const vitrine = await chargerVitrine(slug);
+  if (!vitrine) notFound();
+
+  // Date du jour dans le fuseau du salon, calculée à la requête.
+  await connection();
+  const aujourdhui = formatInTimeZone(new Date(), vitrine.salon.fuseau_horaire, "yyyy-MM-dd");
+
   return (
-    <div className="flex flex-col gap-2 px-4 py-6">
-      <h1 className="text-2xl font-bold">Réserver</h1>
-      <p className="text-attenue">{t.commun.bientot}</p>
-    </div>
+    <main className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 py-6">
+      <Link href={`/${slug}`} className="self-start text-sm text-attenue hover:text-texte">
+        ← {vitrine.salon.nom}
+      </Link>
+      <h1 className="text-2xl font-bold">{t.parcours.titre}</h1>
+      <ParcoursReservation
+        vitrine={vitrine}
+        aujourdhui={aujourdhui}
+        serviceInitial={typeof service === "string" ? service : null}
+        modeleInitial={typeof modele === "string" ? modele : null}
+      />
+    </main>
   );
 }

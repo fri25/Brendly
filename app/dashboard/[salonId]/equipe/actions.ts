@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { fromZonedTime } from "date-fns-tz";
+import { invaliderVitrine } from "@/lib/invalidation";
 import { reussite, type EtatAction } from "@/lib/etat-action";
 import { synchroniserCoiffeursServices } from "@/lib/liaisons";
 import { BUCKET_PHOTOS, estCheminPhotoValide } from "@/lib/photos";
@@ -98,6 +99,7 @@ export async function enregistrerCoiffeur(
     await supabase.storage.from(BUCKET_PHOTOS).remove([anciennePhoto]);
   }
 
+  invaliderVitrine(salon.id);
   if (coiffeurId) {
     refresh();
     return reussite(t.commun.enregistre);
@@ -122,6 +124,7 @@ export async function supprimerCoiffeur(salonId: string, coiffeurId: string): Pr
   if (error) return { message: error.code === "23503" ? t.equipe.suppressionImpossible : t.commun.erreur };
 
   if (coiffeur.photo_url) await supabase.storage.from(BUCKET_PHOTOS).remove([coiffeur.photo_url]);
+  invaliderVitrine(salon.id);
   redirect(`/dashboard/${salon.id}/equipe`);
 }
 

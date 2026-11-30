@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { invaliderVitrine } from "@/lib/invalidation";
 import { reussite, type EtatAction } from "@/lib/etat-action";
 import { estUuid, exigerSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
@@ -24,6 +25,7 @@ export async function enregistrerHorairesSalon(
     return { message: error.code === "23P01" ? t.validation.plagesChevauchent : t.commun.erreur };
   }
 
+  invaliderVitrine(salon.id);
   refresh();
   return reussite(t.horaires.enregistre);
 }

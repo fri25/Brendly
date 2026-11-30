@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { invaliderVitrine } from "@/lib/invalidation";
 import type { EtatAction } from "@/lib/etat-action";
 import { BUCKET_PHOTOS, estCheminPhotoValide } from "@/lib/photos";
 import { estUuid, exigerSalon } from "@/lib/salon";
@@ -72,6 +73,7 @@ export async function enregistrerModele(
     if (error) return { message: t.commun.erreur };
   }
 
+  invaliderVitrine(salon.id);
   redirect(`/dashboard/${salon.id}/modeles`);
 }
 
@@ -89,5 +91,6 @@ export async function supprimerModele(salonId: string, modeleId: string): Promis
   if (!modele) return { message: t.commun.introuvable };
 
   if (modele.photos.length) await supabase.storage.from(BUCKET_PHOTOS).remove(modele.photos);
+  invaliderVitrine(salon.id);
   redirect(`/dashboard/${salon.id}/modeles`);
 }

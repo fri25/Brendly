@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { exigerUtilisateur } from "@/lib/auth";
+import { invaliderSlug } from "@/lib/invalidation";
 import { premierSlugLibre, slugifier } from "@/lib/slug";
 import { creerClientServeur } from "@/lib/supabase/server";
 import { t } from "@/lib/textes";
@@ -59,7 +60,11 @@ export async function creerSalon(_: EtatSalon, formData: FormData): Promise<Etat
       .single();
 
     // Premier pas de la configuration : les services.
-    if (!error) redirect(`/dashboard/${salon.id}/services`);
+    if (!error) {
+      // Une page « introuvable » a pu être mise en cache pour ce slug.
+      invaliderSlug(slug);
+      redirect(`/dashboard/${salon.id}/services`);
+    }
     if (error.code !== VIOLATION_UNICITE) {
       console.error("Création de salon :", error);
       return { message: t.salon.erreurCreation, valeurs: brut };

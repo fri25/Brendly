@@ -44,6 +44,7 @@ export async function creerUtilisateur(nom: string, metadonnees: Record<string, 
 
 export type Proprietaire = Utilisateur & {
   salonId: string;
+  slug: string;
   clientId: string;
   serviceId: string;
   coiffeurId: string;
@@ -58,12 +59,13 @@ export async function creerProprietaire(lettre: string, heureRdv: number): Promi
   // Tentative d'élévation via les métadonnées : doit être ignorée par le trigger.
   const u = await creerUtilisateur(`Proprio ${lettre.toUpperCase()}`, { role: "super_admin" });
 
+  const slug = `salon-${lettre}-${suffixe}`;
   const { data: salon, error: eSalon } = await u.db
     .from("salons")
     .insert({
       proprietaire_id: u.userId,
       nom: `Salon ${lettre.toUpperCase()} ${suffixe}`,
-      slug: `salon-${lettre}-${suffixe}`,
+      slug,
       ville: "Cotonou",
       telephone: "+22901234567",
     })
@@ -97,6 +99,7 @@ export async function creerProprietaire(lettre: string, heureRdv: number): Promi
   return {
     ...u,
     salonId,
+    slug,
     clientId: client!.id,
     serviceId: service!.id,
     coiffeurId: coiffeur!.id,

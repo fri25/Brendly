@@ -2,6 +2,7 @@ import { z } from "zod";
 import { t } from "@/lib/textes";
 import { HEURE_REGEX, enMinutes, premierChevauchement } from "@/lib/horaires";
 import { PHOTOS_MAX_PAR_MODELE } from "@/lib/photos";
+import { normaliserTelephone } from "@/lib/telephone";
 
 const v = t.validation;
 
@@ -156,6 +157,83 @@ export const schemaFermeture = z
     motif: texteFacultatif(200),
   })
   .refine((d) => d.dateFin >= d.dateDebut, { message: v.finAvantDebut, path: ["dateFin"] });
+
+// =============================================================================
+// Étape 3 : réservation
+// =============================================================================
+
+const slugPublic = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60);
+const idFacultatif = z
+  .string()
+  .trim()
+  .optional()
+  .nullable()
+  .transform((s) => (s ? s : null))
+  .pipe(z.uuid().nullable());
+
+export const schemaDemandeCreneaux = z
+  .object({
+    slug: slugPublic,
+    service: idFacultatif,
+    modele: idFacultatif,
+    coiffeur: idFacultatif,
+    token: idFacultatif,
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .refine((d) => d.service || d.modele || d.token, { message: "service, modele ou token requis" });
+
+export const schemaDemandeReservation = z
+  .object({
+    slug: slugPublic,
+    serviceId: idFacultatif,
+    modeleId: idFacultatif,
+    coiffeurId: idFacultatif,
+    debut: z.iso.datetime({ offset: true }),
+    nom: z.string().trim().min(1, v.nomRequis).max(100, v.texteTropLong),
+    telephone: z
+      .string()
+      .max(30)
+      .transform((s, ctx) => {
+        const n = normaliserTelephone(s);
+        if (!n) {
+          ctx.addIssue({ code: "custom", message: v.telephoneInvalide });
+          return z.NEVER;
+        }
+        return n;
+      }),
+    email: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .transform((s) => (s ? s.toLowerCase() : null))
+      .pipe(z.email(v.emailInvalide).nullable()),
+    consentementSms: z.boolean(),
+  })
+  .refine((d) => d.serviceId || d.modeleId, { message: "serviceId ou modeleId requis" });
+
+/** Rendez-vous saisi par le salon (agenda). */
+export const schemaRdvManuel = z.object({
+  telephone: z.string().max(30).transform((s, ctx) => {
+    const n = normaliserTelephone(s);
+    if (!n) {
+      ctx.addIssue({ code: "custom", message: v.telephoneInvalide });
+      return z.NEVER;
+    }
+    return n;
+  }),
+  nom: z.string().trim().max(100, v.texteTropLong),
+  serviceId: z.uuid(v.serviceInconnu),
+  coiffeurId: z.uuid(v.coiffeurInconnu),
+  date,
+  heure,
+});
+
+export const schemaDeplacementManuel = z.object({
+  coiffeurId: z.uuid(v.coiffeurInconnu),
+  date,
+  heure,
+});
 
 // =============================================================================
 // Utilitaires
