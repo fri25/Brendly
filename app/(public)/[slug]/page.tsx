@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { format, parseISO } from "date-fns";
+import { fr } from "date-fns/locale";
 import { formaterDuree, formaterPrix } from "@/lib/format";
 import { JOURS, trierPlages } from "@/lib/horaires";
 import { urlPhoto } from "@/lib/photos";
@@ -24,7 +26,7 @@ export default async function PageSalonPublic({ params }: Props) {
   const { slug } = await params;
   const vitrine = await chargerVitrine(slug);
   if (!vitrine) notFound();
-  const { salon, services, coiffeurs, coiffeursParService, modeles, horaires } = vitrine;
+  const { salon, services, coiffeurs, coiffeursParService, modeles, horaires, avis } = vitrine;
 
   const reservables = services.filter((s) => coiffeursParService[s.id]?.length);
   const parCategorie = new Map<string, VitrineService[]>();
@@ -53,6 +55,12 @@ export default async function PageSalonPublic({ params }: Props) {
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pb-28 pt-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-bold leading-tight">{salon.nom}</h1>
+        {avis.moyenne !== null && (
+          <a href="#avis" className="flex items-center gap-1.5 self-start text-sm font-semibold">
+            <Etoiles note={avis.moyenne} />
+            {t.avis.moyenne(avis.moyenne, avis.nombre)}
+          </a>
+        )}
         {(salon.adresse || salon.ville) && (
           <p className="text-attenue">{[salon.adresse, salon.ville].filter(Boolean).join(", ")}</p>
         )}
@@ -131,6 +139,25 @@ export default async function PageSalonPublic({ params }: Props) {
         </section>
       )}
 
+      {avis.derniers.length > 0 && (
+        <section id="avis" className="flex scroll-mt-4 flex-col gap-3" aria-labelledby="titre-avis">
+          <h2 id="titre-avis" className="text-xl font-bold">
+            {t.vitrine.avis}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {avis.derniers.map((a, i) => (
+              <li key={i} className="flex flex-col gap-1 rounded-2xl border border-bordure bg-surface px-4 py-3">
+                <span className="flex items-center justify-between gap-2 text-sm">
+                  <Etoiles note={a.note} />
+                  <span className="text-attenue">{format(parseISO(a.created_at), "d MMM yyyy", { locale: fr })}</span>
+                </span>
+                <p>{a.commentaire}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {plages.length > 0 && (
         <section className="flex flex-col gap-3" aria-labelledby="titre-horaires">
           <h2 id="titre-horaires" className="text-xl font-bold">
@@ -163,5 +190,16 @@ export default async function PageSalonPublic({ params }: Props) {
         </div>
       )}
     </main>
+  );
+}
+
+/** Note en étoiles (arrondie à l'étoile la plus proche), lisible par les lecteurs d'écran. */
+function Etoiles({ note }: { note: number }) {
+  const pleines = Math.round(note);
+  return (
+    <span className="text-marque" role="img" aria-label={`${note.toFixed(1).replace(".", ",")} sur 5`}>
+      {"★".repeat(pleines)}
+      <span className="text-bordure">{"★".repeat(5 - pleines)}</span>
+    </span>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormulaireAction } from "@/components/formulaire-action";
-import { Alerte, Bouton, Champ, Selecteur } from "@/components/ui";
+import { Alerte, Bouton, CaseACocher, Champ, Selecteur } from "@/components/ui";
 import type { EtatAction } from "@/lib/etat-action";
 import { formaterDuree } from "@/lib/format";
 import { t } from "@/lib/textes";
@@ -52,6 +52,8 @@ export function FormulaireRdvManuel({
         <Champ label={ta.date} name="date" type="date" required defaultValue={date} erreur={e.date} />
         <Champ label={ta.heure} name="heure" type="time" step={900} required defaultValue="09:00" erreur={e.heure} />
       </div>
+      {/* Consentement recueilli par le salon : jamais pré-coché. */}
+      <CaseACocher label={ta.consentementSms} name="consentementSms" />
       <Bouton type="submit" disabled={enCours}>
         {enCours ? t.commun.enCours : ta.creer}
       </Bouton>
@@ -91,19 +93,6 @@ export function FormulaireDeplacement({
       </div>
       <Bouton type="submit" variante="contour" disabled={enCours}>
         {enCours ? t.commun.enCours : ta.enregistrerDeplacement}
-      </Bouton>
-    </form>
-  );
-}
-
-/** Bouton de changement de statut (affiche l'éventuel refus du serveur). */
-export function BoutonStatut({ action, libelle, variante = "contour" }: { action: Action; libelle: string; variante?: "plein" | "contour" }) {
-  const { etat, enCours, onSubmit } = useFormulaireAction(action);
-  return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-2">
-      {etat.message && <Alerte type="erreur">{etat.message}</Alerte>}
-      <Bouton type="submit" variante={variante} disabled={enCours}>
-        {enCours ? t.commun.enCours : libelle}
       </Bouton>
     </form>
   );

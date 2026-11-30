@@ -213,7 +213,7 @@ describe("lien client (token)", () => {
 
   it("annulation, puis plus rien à annuler", async () => {
     const token = await reserver("2030-01-18T10:00:00Z");
-    expect(await annulerParToken(admin, A.slug, token, MAINTENANT)).toEqual({ ok: true, valeur: null });
+    expect((await annulerParToken(admin, A.slug, token, MAINTENANT)).ok).toBe(true);
     expect(await annulerParToken(admin, A.slug, token, MAINTENANT)).toEqual({ ok: false, erreur: "rdv_introuvable" });
     expect((await rdvParToken(admin, A.slug, token, MAINTENANT))?.statut).toBe("annule");
   });

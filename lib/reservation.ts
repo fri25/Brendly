@@ -290,6 +290,8 @@ export type DemandeReservation = {
 };
 
 export type ReservationCreee = {
+  /** Interne (notifications) : jamais renvoyé au navigateur. */
+  id: string;
   token: string;
   statut: "confirme" | "en_attente";
   debut: string;
@@ -362,13 +364,13 @@ export async function creerReservation(
       statut,
       origine: "en_ligne",
     })
-    .select("token_public, statut, debut, fin")
+    .select("id, token_public, statut, debut, fin")
     .single();
 
   if (error) return echec(error.code === "23P01" ? "creneau_pris" : "erreur");
   return {
     ok: true,
-    valeur: { token: rdv.token_public, statut: rdv.statut, debut: rdv.debut, fin: rdv.fin },
+    valeur: { id: rdv.id, token: rdv.token_public, statut: rdv.statut, debut: rdv.debut, fin: rdv.fin },
   };
 }
 
@@ -517,7 +519,7 @@ export async function annulerParToken(
   slug: string,
   token: string,
   maintenant = new Date(),
-): Promise<Resultat<null>> {
+): Promise<Resultat<{ rdvId: string }>> {
   const ctx = await rdvModifiable(admin, slug, token, maintenant);
   if (!ctx) return echec("rdv_introuvable");
   if (!ctx.modifiable) return echec("modification_impossible");
@@ -528,7 +530,7 @@ export async function annulerParToken(
     .eq("id", ctx.rdv.id)
     .eq("salon_id", ctx.salon.id)
     .in("statut", STATUTS_ACTIFS);
-  return error ? echec("erreur") : { ok: true, valeur: null };
+  return error ? echec("erreur") : { ok: true, valeur: { rdvId: ctx.rdv.id } };
 }
 
 export async function deplacerParToken(
@@ -537,7 +539,7 @@ export async function deplacerParToken(
   token: string,
   nouveauDebut: string,
   maintenant = new Date(),
-): Promise<Resultat<{ debut: string; fin: string }>> {
+): Promise<Resultat<{ rdvId: string; debut: string; fin: string }>> {
   const ctx = await rdvModifiable(admin, slug, token, maintenant);
   if (!ctx) return echec("rdv_introuvable");
   if (!ctx.modifiable) return echec("modification_impossible");
@@ -569,5 +571,5 @@ export async function deplacerParToken(
     .select("debut, fin")
     .single();
   if (error) return echec(error.code === "23P01" ? "creneau_pris" : "erreur");
-  return { ok: true, valeur: data };
+  return { ok: true, valeur: { rdvId: ctx.rdv.id, ...data } };
 }

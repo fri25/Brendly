@@ -52,6 +52,14 @@ export type VitrineModele = {
   service_id: string | null;
 };
 
+export type VitrineAvis = {
+  /** Moyenne des avis non masqués (null : aucun avis). */
+  moyenne: number | null;
+  nombre: number;
+  /** Derniers avis avec commentaire (anonymes : aucun nom affiché). */
+  derniers: { note: number; commentaire: string; created_at: string }[];
+};
+
 export type Vitrine = {
   salon: VitrineSalon;
   services: VitrineService[];
@@ -60,6 +68,7 @@ export type Vitrine = {
   coiffeursParService: Record<string, string[]>;
   modeles: VitrineModele[];
   horaires: Plage[];
+  avis: VitrineAvis;
 };
 
 export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
@@ -84,7 +93,7 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
   delete salon.abonnements;
   cacheTag(`salon:${salon.id}`);
 
-  const [services, coiffeurs, liens, modeles, horaires] = await Promise.all([
+  const [services, coiffeurs, liens, modeles, horaires, avis] = await Promise.all([
     admin
       .from("services")
       .select("id, nom, categorie, description, duree_min, prix")
@@ -106,7 +115,16 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
       .eq("actif", true)
       .order("created_at", { ascending: false }),
     admin.from("horaires_salon").select("jour_semaine, heure_debut, heure_fin").eq("salon_id", salon.id),
+    admin
+      .from("avis")
+      .select("note, commentaire, created_at")
+      .eq("salon_id", salon.id)
+      .eq("masque", false)
+      .order("created_at", { ascending: false })
+      .limit(1000),
   ]);
+
+  const notes = (avis.data ?? []).map((a) => a.note as number);
 
   const idsServices = new Set((services.data ?? []).map((s) => s.id));
   const idsCoiffeurs = new Set((coiffeurs.data ?? []).map((c) => c.id));
@@ -131,5 +149,13 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
       debut: normaliserHeure(h.heure_debut),
       fin: normaliserHeure(h.heure_fin),
     })),
+    avis: {
+      moyenne: notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : null,
+      nombre: notes.length,
+      derniers: (avis.data ?? [])
+        .filter((a) => a.commentaire)
+        .slice(0, 5)
+        .map((a) => ({ note: a.note as number, commentaire: a.commentaire as string, created_at: a.created_at as string })),
+    },
   };
 }

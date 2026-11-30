@@ -1,5 +1,6 @@
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { empreinteIp, ipDeLaRequete } from "@/lib/ip";
+import { notifierSansErreur } from "@/lib/notifications";
 import { creerReservation, type CodeErreur } from "@/lib/reservation";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/textes";
@@ -39,10 +40,20 @@ export async function POST(request: Request) {
   }
 
   const ipHash = empreinteIp(ipDeLaRequete(request.headers));
-  const r = await creerReservation(creerClientAdmin(), demande.data, ipHash);
+  const admin = creerClientAdmin();
+  const r = await creerReservation(admin, demande.data, ipHash);
 
   if (!r.ok) {
     return Response.json({ erreur: t.erreursReservation[r.erreur], code: r.erreur }, { status: STATUT_HTTP[r.erreur] });
   }
-  return Response.json(r.valeur, { status: 201 });
+
+  const { id, ...reponse } = r.valeur;
+  // SMS envoyés après la réponse : le client n'attend pas le fournisseur.
+  after(() =>
+    notifierSansErreur(admin, [
+      [id, "client", reponse.statut === "confirme" ? "confirmation" : "demande"],
+      [id, "salon", "nouvelle_reservation"],
+    ]),
+  );
+  return Response.json(reponse, { status: 201 });
 }

@@ -236,6 +236,25 @@ export const schemaDeplacementManuel = z.object({
 });
 
 // =============================================================================
+// Étape 4 : avis et notifications
+// =============================================================================
+
+export const schemaAvis = z.object({
+  note: z.coerce.number({ error: t.avis.noteRequise }).int(t.avis.noteRequise).min(1, t.avis.noteRequise).max(5, t.avis.noteRequise),
+  commentaire: texteFacultatif(1000),
+});
+
+export const DELAIS_RAPPEL_H = [2, 6, 12, 24, 48] as const;
+
+export const schemaReglagesNotifications = z.object({
+  delaiRappelH: z.coerce
+    .number()
+    .int()
+    .refine((h) => (DELAIS_RAPPEL_H as readonly number[]).includes(h)),
+  notifierSalonSms: z.boolean(),
+});
+
+// =============================================================================
 // Utilitaires
 // =============================================================================
 

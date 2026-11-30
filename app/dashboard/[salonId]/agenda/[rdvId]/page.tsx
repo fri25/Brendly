@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
 import { BoutonSupprimer } from "@/components/bouton-supprimer";
+import { JournalNotifications, type LigneJournal } from "@/components/journal-notifications";
 import { Badge, Carte, LienRetour } from "@/components/ui";
 import { estUuid, exigerSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
 import { changerStatut, deplacerRdvSalon } from "../actions";
-import { BoutonStatut, FormulaireDeplacement } from "../formulaires";
+import { BoutonAction } from "@/components/bouton-action";
+import { FormulaireDeplacement } from "../formulaires";
 
 export const metadata: Metadata = { title: t.agenda.detail };
 
@@ -29,7 +31,7 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
   if (!estUuid(rdvId)) notFound();
   const { salon, supabase } = await exigerSalon(salonId);
 
-  const [{ data: rdv }, { data: coiffeurs }] = await Promise.all([
+  const [{ data: rdv }, { data: coiffeurs }, { data: journal }] = await Promise.all([
     supabase
       .from("rendez_vous")
       .select("id, debut, fin, statut, origine, coiffeur_id, token_public, clients(nom, telephone, email), services(nom), coiffeurs(nom)")
@@ -37,6 +39,13 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
       .eq("salon_id", salon.id)
       .maybeSingle<Rdv>(),
     supabase.from("coiffeurs").select("id, nom").eq("salon_id", salon.id).eq("actif", true).order("nom"),
+    supabase
+      .from("notifications")
+      .select("id, type, destinataire, statut, contenu, erreur, created_at")
+      .eq("salon_id", salon.id)
+      .eq("rendez_vous_id", rdvId)
+      .order("created_at", { ascending: false })
+      .returns<LigneJournal[]>(),
   ]);
   if (!rdv) notFound();
 
@@ -83,14 +92,14 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
       </Carte>
 
       <div className="grid grid-cols-2 gap-3">
-        {rdv.statut === "en_attente" && <BoutonStatut action={statut("confirme")} libelle={ta.confirmer} variante="plein" />}
+        {rdv.statut === "en_attente" && <BoutonAction action={statut("confirme")} libelle={ta.confirmer} variante="plein" />}
         {rdv.statut === "confirme" && (
           <>
-            <BoutonStatut action={statut("termine")} libelle={ta.terminer} variante="plein" />
-            <BoutonStatut action={statut("absent")} libelle={ta.absent} />
+            <BoutonAction action={statut("termine")} libelle={ta.terminer} variante="plein" />
+            <BoutonAction action={statut("absent")} libelle={ta.absent} />
           </>
         )}
-        {(rdv.statut === "termine" || rdv.statut === "absent") && <BoutonStatut action={statut("confirme")} libelle={ta.retablir} />}
+        {(rdv.statut === "termine" || rdv.statut === "absent") && <BoutonAction action={statut("confirme")} libelle={ta.retablir} />}
       </div>
 
       {actif && (
@@ -108,6 +117,11 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
           <BoutonSupprimer action={statut("annule")} libelle={ta.annuler} confirmation={ta.confirmerAnnulation} />
         </>
       )}
+
+      <Carte className="flex flex-col gap-2">
+        <h2 className="text-lg font-bold">{ta.notifications}</h2>
+        <JournalNotifications lignes={journal ?? []} fuseau={fuseau} />
+      </Carte>
     </div>
   );
 }

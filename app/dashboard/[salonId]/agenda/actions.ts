@@ -2,11 +2,14 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import type { EtatAction } from "@/lib/etat-action";
+import { notifierSansErreur, type Evenement } from "@/lib/notifications";
 import { estUuid, exigerSalon } from "@/lib/salon";
+import { creerClientAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/textes";
-import { erreursParChamp, schemaDeplacementManuel, schemaRdvManuel, texte } from "@/lib/validation";
+import { caseCochee, erreursParChamp, schemaDeplacementManuel, schemaRdvManuel, texte } from "@/lib/validation";
 
 type Statut = "en_attente" | "confirme" | "annule" | "termine" | "absent";
 
@@ -19,6 +22,15 @@ const TRANSITIONS: Record<Exclude<Statut, "en_attente">, Statut[]> = {
 };
 
 const CHEVAUCHEMENT = "23P01";
+
+/**
+ * SMS au client après une action du salon, envoyé après la réponse.
+ * Appelé seulement une fois la propriété du rendez-vous vérifiée (exigerSalon + filtre salon_id).
+ * Sans consentement du client, rien n'est envoyé (journalisé « ignore »).
+ */
+function prevenirClient(rdvId: string, evenement: Evenement) {
+  after(() => notifierSansErreur(creerClientAdmin(), [[rdvId, "client", evenement]]));
+}
 
 /**
  * Rendez-vous saisi par le salon (client venu sur place ou au téléphone).
@@ -38,6 +50,8 @@ export async function creerRdvManuel(salonId: string, _: EtatAction, formData: F
   });
   if (!res.success) return { erreurs: erreursParChamp(res.error) };
   const d = res.data;
+  const consentement = caseCochee(formData, "consentementSms");
+  const maintenant = new Date().toISOString();
 
   const [{ data: service }, { data: coiffeur }] = await Promise.all([
     supabase.from("services").select("id, duree_min").eq("id", d.serviceId).eq("salon_id", salon.id).maybeSingle(),
@@ -56,11 +70,26 @@ export async function creerRdvManuel(salonId: string, _: EtatAction, formData: F
     .maybeSingle();
   if (existant) {
     clientId = existant.id as string;
+    // Le salon peut recueillir le consentement du client (jamais le retirer ici).
+    if (consentement) {
+      await supabase
+        .from("clients")
+        .update({ consentement_sms: true, consentement_sms_le: maintenant })
+        .eq("id", clientId)
+        .eq("salon_id", salon.id)
+        .eq("consentement_sms", false);
+    }
   } else {
     if (!d.nom) return { erreurs: { nom: t.agenda.nomRequisNouveau } };
     const { data: nouveau, error } = await supabase
       .from("clients")
-      .insert({ salon_id: salon.id, nom: d.nom, telephone: d.telephone })
+      .insert({
+        salon_id: salon.id,
+        nom: d.nom,
+        telephone: d.telephone,
+        consentement_sms: consentement,
+        consentement_sms_le: consentement ? maintenant : null,
+      })
       .select("id")
       .single();
     if (error || !nouveau) return { message: t.commun.erreur };
@@ -70,20 +99,25 @@ export async function creerRdvManuel(salonId: string, _: EtatAction, formData: F
   const debut = fromZonedTime(`${d.date}T${d.heure}:00`, salon.fuseau_horaire);
   const fin = new Date(debut.getTime() + (service.duree_min as number) * 60_000);
 
-  const { error } = await supabase.from("rendez_vous").insert({
-    salon_id: salon.id,
-    client_id: clientId,
-    coiffeur_id: coiffeur.id,
-    service_id: service.id,
-    debut: debut.toISOString(),
-    fin: fin.toISOString(),
-    statut: "confirme",
-    origine: "salon",
-  });
-  if (error) {
-    return error.code === CHEVAUCHEMENT ? { erreurs: { heure: t.agenda.chevauchement } } : { message: t.commun.erreur };
+  const { data: rdv, error } = await supabase
+    .from("rendez_vous")
+    .insert({
+      salon_id: salon.id,
+      client_id: clientId,
+      coiffeur_id: coiffeur.id,
+      service_id: service.id,
+      debut: debut.toISOString(),
+      fin: fin.toISOString(),
+      statut: "confirme",
+      origine: "salon",
+    })
+    .select("id")
+    .single();
+  if (error || !rdv) {
+    return error?.code === CHEVAUCHEMENT ? { erreurs: { heure: t.agenda.chevauchement } } : { message: t.commun.erreur };
   }
 
+  prevenirClient(rdv.id as string, "confirmation");
   redirect(`/dashboard/${salon.id}/agenda?date=${d.date}`);
 }
 
@@ -95,16 +129,30 @@ export async function changerStatut(
   const { salon, supabase } = await exigerSalon(salonId);
   if (!estUuid(rdvId) || !(cible in TRANSITIONS)) return { message: t.commun.introuvable };
 
+  const { data: actuel } = await supabase
+    .from("rendez_vous")
+    .select("statut")
+    .eq("id", rdvId)
+    .eq("salon_id", salon.id)
+    .maybeSingle<{ statut: Statut }>();
+  if (!actuel || !TRANSITIONS[cible].includes(actuel.statut)) return { message: t.commun.introuvable };
+
+  // Mise à jour conditionnée au statut lu : deux clics concurrents ne passent pas.
   const { data, error } = await supabase
     .from("rendez_vous")
     .update({ statut: cible })
     .eq("id", rdvId)
     .eq("salon_id", salon.id)
-    .in("statut", TRANSITIONS[cible])
+    .eq("statut", actuel.statut)
     .select("id")
     .maybeSingle();
   if (error) return { message: error.code === CHEVAUCHEMENT ? t.agenda.chevauchement : t.commun.erreur };
   if (!data) return { message: t.commun.introuvable };
+
+  // Demande en ligne validée, ou annulation par le salon : le client est prévenu.
+  // (« terminé » déclenche la demande d'avis via le cron, 1 h après la fin.)
+  if (cible === "confirme" && actuel.statut === "en_attente") prevenirClient(rdvId, "confirmation");
+  if (cible === "annule") prevenirClient(rdvId, "annulation");
 
   refresh();
   return {};
@@ -155,5 +203,6 @@ export async function deplacerRdvSalon(
     return error.code === CHEVAUCHEMENT ? { erreurs: { heure: t.agenda.chevauchement } } : { message: t.commun.erreur };
   }
 
+  prevenirClient(rdvId, "deplacement");
   redirect(`/dashboard/${salon.id}/agenda?date=${formatInTimeZone(debut, salon.fuseau_horaire, "yyyy-MM-dd")}`);
 }

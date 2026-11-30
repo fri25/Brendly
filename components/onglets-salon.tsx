@@ -11,6 +11,7 @@ const ONGLETS = [
   { segment: "horaires", libelle: t.nav.horaires },
   { segment: "agenda", libelle: t.nav.agenda },
   { segment: "avis", libelle: t.nav.avis },
+  { segment: "notifications", libelle: t.nav.notifications },
   { segment: "abonnement", libelle: t.nav.abonnement },
 ] as const;
 
