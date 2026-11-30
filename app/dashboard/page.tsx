@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
 import { Carte } from "@/components/ui";
+import type { StatutAbonnement } from "@/lib/abonnement";
 import { exigerUtilisateur } from "@/lib/auth";
 import { creerClientServeur } from "@/lib/supabase/server";
 import { t } from "@/lib/textes";
@@ -36,7 +37,7 @@ type SalonAvecAbonnement = {
   slug: string;
   ville: string | null;
   fuseau_horaire: string;
-  abonnements: { statut: keyof typeof t.abonnement; essai_fin: string | null } | null;
+  abonnements: { statut: StatutAbonnement; essai_fin: string | null } | null;
 };
 
 async function ListeSalons() {
@@ -53,9 +54,17 @@ async function ListeSalons() {
     .returns<SalonAvecAbonnement[]>();
 
   const salons = data ?? [];
+  const lienAdmin =
+    utilisateur.role === "super_admin" ? (
+      <Link href="/admin" className="self-start text-sm font-semibold text-marque hover:underline">
+        {t.admin.titre} →
+      </Link>
+    ) : null;
 
   if (salons.length === 0) {
     return (
+      <>
+      {lienAdmin}
       <Carte className="flex flex-col items-center gap-4 text-center">
         <p className="text-attenue">{t.dashboard.aucunSalon}</p>
         <Link
@@ -65,10 +74,13 @@ async function ListeSalons() {
           {t.dashboard.creerSalon}
         </Link>
       </Carte>
+      </>
     );
   }
 
   return (
+    <>
+    {lienAdmin}
     <ul className="flex flex-col gap-3">
       {salons.map((s) => {
         const abo = s.abonnements;
@@ -101,5 +113,6 @@ async function ListeSalons() {
         );
       })}
     </ul>
+    </>
   );
 }

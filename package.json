@@ -15,7 +15,8 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:status": "supabase status",
-    "cron": "node scripts/cron-local.mjs"
+    "cron": "node scripts/cron-local.mjs",
+    "admin:promouvoir": "node scripts/promouvoir-admin.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

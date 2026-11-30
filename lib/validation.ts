@@ -255,6 +255,33 @@ export const schemaReglagesNotifications = z.object({
 });
 
 // =============================================================================
+// Étape 5 : abonnement
+// =============================================================================
+
+export const MOYENS_PAIEMENT = ["mtn_momo", "moov_money", "celtiis_cash", "especes", "virement", "autre"] as const;
+
+export const schemaDeclarationPaiement = z.object({
+  moyen: z.enum(MOYENS_PAIEMENT),
+  reference: z.string().trim().min(3, v.referenceInvalide).max(100, v.texteTropLong),
+  montant: prixObligatoire,
+});
+
+export const schemaPaiementAdmin = z.object({
+  moyen: z.enum(MOYENS_PAIEMENT),
+  reference: texteFacultatif(100),
+  montant: prixObligatoire,
+});
+
+export const schemaParametres = z.object({
+  prixMensuel: prixObligatoire,
+  essaiJours: z.coerce.number().int().min(0).max(365),
+  graceJours: z.coerce.number().int().min(0).max(60),
+  instructionsPaiement: texteFacultatif(1000),
+});
+
+export const schemaJoursOfferts = z.coerce.number().int().min(1).max(365);
+
+// =============================================================================
 // Utilitaires
 // =============================================================================
 

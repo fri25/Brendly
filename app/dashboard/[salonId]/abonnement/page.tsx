@@ -1,11 +1,86 @@
+import type { Metadata } from "next";
+import { formatInTimeZone } from "date-fns-tz";
+import { fr } from "date-fns/locale";
+import { HistoriquePaiements, type Paiement } from "@/components/historique-paiements";
+import { Alerte, Badge, Carte, EnTetePage } from "@/components/ui";
+import { dateSuspension, echeance, joursRestants, type EtatAbonnement } from "@/lib/abonnement";
+import { lireParametres } from "@/lib/abonnement-serveur";
+import { formaterPrix } from "@/lib/format";
+import { exigerSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
+import { declarerPaiement } from "./actions";
+import { FormulairePaiement } from "./formulaire";
 
-// TODO étape 5 : Mon abonnement
-export default function Page() {
+export const metadata: Metadata = { title: t.abonnement.titre };
+
+export default async function PageAbonnement({ params }: { params: Promise<{ salonId: string }> }) {
+  const { salonId } = await params;
+  const { salon, supabase } = await exigerSalon(salonId);
+
+  const [{ data: abonnement }, parametres] = await Promise.all([
+    supabase.from("abonnements").select("id, statut, essai_fin, periode_fin").eq("salon_id", salon.id).single<EtatAbonnement & { id: string }>(),
+    lireParametres(supabase),
+  ]);
+  const { data: paiements } = abonnement
+    ? await supabase
+        .from("paiements_abonnement")
+        .select("id, montant, devise, moyen, reference, statut, motif_refus, periode_debut, periode_fin, created_at")
+        .eq("abonnement_id", abonnement.id)
+        .order("created_at", { ascending: false })
+        .returns<Paiement[]>()
+    : { data: [] as Paiement[] };
+
+  const ta = t.abonnement;
+  const maintenant = new Date();
+  const date = (d: Date | null) => (d ? formatInTimeZone(d, salon.fuseau_horaire, "d MMMM yyyy", { locale: fr }) : "—");
+  const prix = formaterPrix(parametres.prix_mensuel, parametres.devise);
+
+  let situation: React.ReactNode = null;
+  if (abonnement) {
+    const e = echeance(abonnement);
+    situation =
+      abonnement.statut === "essai" ? ta.essaiJusquau(date(e), joursRestants(abonnement, maintenant))
+      : abonnement.statut === "actif" ? ta.actifJusquau(date(e))
+      : abonnement.statut === "en_retard" ? ta.enRetard(date(dateSuspension(abonnement, parametres.grace_jours)))
+      : ta.suspenduTexte;
+  }
+
   return (
-    <div className="flex flex-col gap-2 px-4 py-6">
-      <h1 className="text-2xl font-bold">Mon abonnement</h1>
-      <p className="text-attenue">{t.commun.bientot}</p>
-    </div>
+    <>
+      <EnTetePage titre={ta.titre} />
+
+      {abonnement && (
+        <Carte className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">{ta[abonnement.statut]}</h2>
+            <Badge ton={abonnement.statut === "actif" || abonnement.statut === "essai" ? "neutre" : "marque"}>{ta[abonnement.statut]}</Badge>
+          </div>
+          {abonnement.statut === "suspendu" || abonnement.statut === "en_retard" ? (
+            <Alerte type="erreur">{situation}</Alerte>
+          ) : (
+            <p>{situation}</p>
+          )}
+          <p className="text-sm text-attenue">{ta.formule(prix)}</p>
+        </Carte>
+      )}
+
+      <Carte className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-lg font-bold">{ta.commentPayer}</h2>
+          <p className="whitespace-pre-line text-sm">{parametres.instructions_paiement ?? ta.instructionsParDefaut}</p>
+          <p className="text-sm text-attenue">{ta.declarerAide}</p>
+        </div>
+        <FormulairePaiement
+          action={declarerPaiement.bind(null, salon.id)}
+          montantParDefaut={parametres.prix_mensuel}
+          libelle={ta.envoyerDeclaration}
+        />
+      </Carte>
+
+      <Carte className="flex flex-col gap-2">
+        <h2 className="text-lg font-bold">{ta.historique}</h2>
+        <HistoriquePaiements paiements={paiements ?? []} fuseau={salon.fuseau_horaire} />
+      </Carte>
+    </>
   );
 }

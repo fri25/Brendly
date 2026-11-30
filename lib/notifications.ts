@@ -14,7 +14,8 @@ import "server-only";
  * policy d'écriture).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { composerMessage, type CleMessage } from "@/lib/messages";
+import { formaterPrix } from "@/lib/format";
+import { composerMessage, messageEcheance, type CleMessage } from "@/lib/messages";
 import { sendSms, type FournisseurSms, type ResultatEnvoi } from "@/lib/sms";
 import { normaliserTelephone } from "@/lib/telephone";
 
@@ -152,6 +153,59 @@ async function envoyer(
     })
     .eq("id", notificationId);
   return r.ok ? "envoye" : "echec";
+}
+
+/**
+ * Rappel d'échéance d'abonnement au salon (F9.4). Une seule fois par échéance
+ * (clé « echeance:<date> »). Envoyé même si les SMS de réservation au salon
+ * sont désactivés : c'est un message de service.
+ */
+export async function notifierEcheance(
+  admin: SupabaseClient,
+  salonId: string,
+  dateEcheance: Date,
+  essai: boolean,
+  prix: number,
+  devise: string,
+  fournisseur?: FournisseurSms,
+): Promise<ResultatNotification> {
+  const { data: salon } = await admin
+    .from("salons")
+    .select("telephone, fuseau_horaire")
+    .eq("id", salonId)
+    .maybeSingle();
+  if (!salon) return "introuvable";
+
+  const numero = salon.telephone ? normaliserTelephone(salon.telephone) : null;
+  const contenu = messageEcheance({
+    essai,
+    echeance: dateEcheance,
+    fuseau: salon.fuseau_horaire,
+    prix: formaterPrix(prix, devise),
+    lien: `${urlApp()}/dashboard/${salonId}/abonnement`,
+  });
+
+  const { data: ligne, error } = await admin
+    .from("notifications")
+    .insert({
+      salon_id: salonId,
+      canal: "sms",
+      type: "echeance",
+      destinataire: "salon",
+      cle: `echeance:${dateEcheance.toISOString()}`,
+      telephone: numero,
+      contenu,
+      statut: numero ? "en_attente" : "ignore",
+      erreur: numero ? null : "Numéro du salon manquant ou invalide",
+    })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.code === "23505") return "deja_fait";
+    throw error;
+  }
+  if (!numero) return "ignore";
+  return envoyer(admin, ligne.id as string, numero, contenu, 0, fournisseur);
 }
 
 /** Retente les SMS en échec des dernières 24 h (3 essais au total). */

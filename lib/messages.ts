@@ -96,6 +96,14 @@ export const MESSAGES = {
 
 export type CleMessage = keyof typeof MESSAGES;
 
+/** Rappel d'échéance au salon, 3 jours avant la fin de l'essai ou de la période (F9.4). */
+export function messageEcheance(p: { essai: boolean; echeance: Date | string; fuseau: string; prix: string; lien: string }): string {
+  const date = formatInTimeZone(p.echeance, p.fuseau, "dd/MM", { locale: fr });
+  return versGsm7(
+    `Brendly : votre ${p.essai ? "essai gratuit" : "abonnement"} se termine le ${date}. Renouvelez (${p.prix}/mois) : ${p.lien}`,
+  );
+}
+
 export function composerMessage(cle: CleMessage, c: ContexteMessage): string {
   return versGsm7(MESSAGES[cle](c));
 }

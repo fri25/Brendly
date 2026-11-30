@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MESSAGES, composerMessage, estGsm7, nombreSegments, versGsm7, type CleMessage } from "@/lib/messages";
+import { MESSAGES, composerMessage, estGsm7, messageEcheance, nombreSegments, versGsm7, type CleMessage } from "@/lib/messages";
 
 describe("versGsm7", () => {
   it("conserve é, è, à, ù et remplace les caractères hors GSM-7", () => {
@@ -46,6 +46,20 @@ describe("modèles de messages", () => {
 
   it("affiche l'heure locale du salon", () => {
     expect(composerMessage("confirmation", contexte)).toContain("lun. 14/01 à 09:00");
+  });
+
+  it("rappel d'échéance d'abonnement : GSM-7 et un seul SMS", () => {
+    const texte = messageEcheance({
+      essai: true,
+      echeance: "2030-01-31T12:00:00Z",
+      fuseau: "Africa/Porto-Novo",
+      prix: "15 000 F CFA",
+      lien: "https://brendly.bj/dashboard/0f5b2c1e-8d3a-4b6f-9a7e-123456789abc/abonnement",
+    });
+    expect(texte).toContain("essai gratuit se termine le 31/01");
+    expect(texte).toContain("15 000 F CFA/mois");
+    expect(estGsm7(texte)).toBe(true);
+    expect(nombreSegments(texte)).toBe(1);
   });
 
   it("les messages au salon tiennent en un seul SMS", () => {
