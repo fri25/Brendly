@@ -2,12 +2,16 @@ import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 /**
  * Client Supabase côté serveur (Server Components, Server Actions, Route Handlers).
  * Agit au nom de l'utilisateur connecté (cookies de session) : soumis à la RLS.
  */
 export async function creerClientServeur() {
+  // La session est propre à chaque requête : jamais prérendue. Sans cela,
+  // Next.js signale l'appel à Date.now() fait par Supabase Auth (expiration du jeton).
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(

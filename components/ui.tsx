@@ -1,39 +1,109 @@
+import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
+const styleChamp =
+  "w-full rounded-xl border border-bordure bg-surface px-4 text-base text-texte outline-none transition focus:border-marque focus:ring-2 focus:ring-marque/25 aria-invalid:border-erreur";
+
+function AideEtErreur({ name, aide, erreur }: { name: string; aide?: string; erreur?: string }) {
+  return (
+    <>
+      {aide && !erreur && (
+        <p id={`${name}-aide`} className="text-sm text-attenue">
+          {aide}
+        </p>
+      )}
+      {erreur && (
+        <p id={`${name}-erreur`} className="text-sm text-erreur">
+          {erreur}
+        </p>
+      )}
+    </>
+  );
+}
+
+function decritPar(name: string, aide?: string, erreur?: string) {
+  if (erreur) return `${name}-erreur`;
+  if (aide) return `${name}-aide`;
+  return undefined;
+}
+
+type ProprietesChamp = { label: string; name: string; erreur?: string; aide?: string };
+
 /** Champ de formulaire accessible : libellé, aide et erreur reliés à l'input. */
-export function Champ({
-  label,
-  name,
-  erreur,
-  aide,
-  ...props
-}: ComponentProps<"input"> & { label: string; name: string; erreur?: string; aide?: string }) {
-  const idAide = aide ? `${name}-aide` : undefined;
-  const idErreur = erreur ? `${name}-erreur` : undefined;
+export function Champ({ label, name, erreur, aide, id, ...props }: ComponentProps<"input"> & ProprietesChamp) {
+  const idChamp = id ?? name;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={idChamp} className="text-sm font-medium text-texte">
+        {label}
+      </label>
+      <input
+        id={idChamp}
+        name={name}
+        aria-invalid={erreur ? true : undefined}
+        aria-describedby={decritPar(name, aide, erreur)}
+        className={`h-12 ${styleChamp}`}
+        {...props}
+      />
+      <AideEtErreur name={name} aide={aide} erreur={erreur} />
+    </div>
+  );
+}
+
+export function ZoneTexte({ label, name, erreur, aide, ...props }: ComponentProps<"textarea"> & ProprietesChamp) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={name} className="text-sm font-medium text-texte">
         {label}
       </label>
-      <input
+      <textarea
+        id={name}
+        name={name}
+        rows={3}
+        aria-invalid={erreur ? true : undefined}
+        aria-describedby={decritPar(name, aide, erreur)}
+        className={`py-3 ${styleChamp}`}
+        {...props}
+      />
+      <AideEtErreur name={name} aide={aide} erreur={erreur} />
+    </div>
+  );
+}
+
+export function Selecteur({
+  label,
+  name,
+  erreur,
+  aide,
+  children,
+  ...props
+}: ComponentProps<"select"> & ProprietesChamp) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={name} className="text-sm font-medium text-texte">
+        {label}
+      </label>
+      <select
         id={name}
         name={name}
         aria-invalid={erreur ? true : undefined}
-        aria-describedby={[idAide, idErreur].filter(Boolean).join(" ") || undefined}
-        className="h-12 w-full rounded-xl border border-bordure bg-surface px-4 text-base text-texte outline-none transition focus:border-marque focus:ring-2 focus:ring-marque/25 aria-invalid:border-erreur"
+        aria-describedby={decritPar(name, aide, erreur)}
+        className={`h-12 ${styleChamp}`}
         {...props}
-      />
-      {aide && !erreur && (
-        <p id={idAide} className="text-sm text-attenue">
-          {aide}
-        </p>
-      )}
-      {erreur && (
-        <p id={idErreur} className="text-sm text-erreur">
-          {erreur}
-        </p>
-      )}
+      >
+        {children}
+      </select>
+      <AideEtErreur name={name} aide={aide} erreur={erreur} />
     </div>
+  );
+}
+
+export function CaseACocher({ label, ...props }: ComponentProps<"input"> & { label: string }) {
+  return (
+    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-bordure bg-surface px-4 py-2">
+      <input type="checkbox" className="size-5 shrink-0 accent-marque" {...props} />
+      <span className="text-base">{label}</span>
+    </label>
   );
 }
 
@@ -42,11 +112,12 @@ export function Bouton({
   variante = "plein",
   className = "",
   ...props
-}: ComponentProps<"button"> & { variante?: "plein" | "contour" }) {
-  const styles =
-    variante === "plein"
-      ? "bg-marque text-white hover:bg-marque-fonce"
-      : "border border-bordure bg-surface text-texte hover:bg-fond";
+}: ComponentProps<"button"> & { variante?: "plein" | "contour" | "danger" }) {
+  const styles = {
+    plein: "bg-marque text-white hover:bg-marque-fonce",
+    contour: "border border-bordure bg-surface text-texte hover:bg-fond",
+    danger: "border border-erreur/40 bg-surface text-erreur hover:bg-erreur/10",
+  }[variante];
   return (
     <button
       className={`inline-flex h-12 w-full items-center justify-center rounded-xl px-5 text-base font-semibold transition disabled:opacity-60 ${styles} ${className}`}
@@ -54,6 +125,17 @@ export function Bouton({
     >
       {children}
     </button>
+  );
+}
+
+export function LienBouton({ href, children, className = "" }: { href: string; children: ReactNode; className?: string }) {
+  return (
+    <Link
+      href={href}
+      className={`inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-marque px-4 text-sm font-semibold text-white hover:bg-marque-fonce ${className}`}
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -75,4 +157,39 @@ export function Carte({ children, className = "" }: { children: ReactNode; class
       {children}
     </div>
   );
+}
+
+export function Badge({ children, ton = "neutre" }: { children: ReactNode; ton?: "neutre" | "marque" }) {
+  const styles = ton === "marque" ? "bg-marque/10 text-marque" : "bg-bordure/60 text-attenue";
+  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles}`}>{children}</span>;
+}
+
+export function EnTetePage({ titre, action }: { titre: string; action?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <h1 className="text-2xl font-bold">{titre}</h1>
+      {action}
+    </div>
+  );
+}
+
+export function LienRetour({ href }: { href: string }) {
+  return (
+    <Link href={href} className="self-start text-sm font-medium text-attenue hover:text-texte">
+      ← Retour
+    </Link>
+  );
+}
+
+export function Vide({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <Carte className="flex flex-col items-center gap-4 text-center">
+      <p className="text-attenue">{children}</p>
+      {action}
+    </Carte>
+  );
+}
+
+export function Squelette({ className = "h-32" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-2xl bg-bordure/50 ${className}`} />;
 }

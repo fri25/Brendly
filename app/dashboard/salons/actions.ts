@@ -46,15 +46,20 @@ export async function creerSalon(_: EtatSalon, formData: FormData): Promise<Etat
         ? premierSlugLibre(base, pris)
         : `${base}-${crypto.randomUUID().slice(0, 6)}`;
 
-    const { error } = await supabase.from("salons").insert({
-      proprietaire_id: utilisateur.id,
-      nom: res.data.nom,
-      ville: res.data.ville,
-      telephone: res.data.telephone,
-      slug,
-    });
+    const { data: salon, error } = await supabase
+      .from("salons")
+      .insert({
+        proprietaire_id: utilisateur.id,
+        nom: res.data.nom,
+        ville: res.data.ville,
+        telephone: res.data.telephone,
+        slug,
+      })
+      .select("id")
+      .single();
 
-    if (!error) redirect("/dashboard");
+    // Premier pas de la configuration : les services.
+    if (!error) redirect(`/dashboard/${salon.id}/services`);
     if (error.code !== VIOLATION_UNICITE) {
       console.error("Création de salon :", error);
       return { message: t.salon.erreurCreation, valeurs: brut };

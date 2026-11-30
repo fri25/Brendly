@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { t } from "@/lib/textes";
+import { HEURE_REGEX, enMinutes, premierChevauchement } from "@/lib/horaires";
+import { PHOTOS_MAX_PAR_MODELE } from "@/lib/photos";
 
 const v = t.validation;
+
+// =============================================================================
+// Étape 1 : comptes et salons
+// =============================================================================
 
 export const schemaInscription = z.object({
   nom: z.string().trim().min(1, v.nomRequis).max(100),
@@ -33,6 +39,128 @@ export const schemaSalon = z.object({
 
 export type DonneesSalon = z.infer<typeof schemaSalon>;
 
+// =============================================================================
+// Étape 2 : configuration du salon
+// =============================================================================
+
+/** Texte facultatif : chaîne vide → null. */
+const texteFacultatif = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, v.texteTropLong)
+    .transform((s) => (s === "" ? null : s));
+
+/** Nombre saisi en français : « 5 000 », « 2500,50 ». */
+const nombreSaisi = z
+  .string()
+  .trim()
+  .transform((s) => s.replace(/[\s  ]/g, "").replace(",", "."));
+
+const prixObligatoire = nombreSaisi
+  .refine((s) => s !== "" && Number.isFinite(Number(s)), v.prixInvalide)
+  .transform(Number)
+  .pipe(z.number().min(0, v.prixInvalide).max(10_000_000, v.prixInvalide));
+
+const prixFacultatif = nombreSaisi
+  .refine((s) => s === "" || Number.isFinite(Number(s)), v.prixInvalide)
+  .transform((s) => (s === "" ? null : Number(s)))
+  .pipe(z.number().min(0, v.prixInvalide).max(10_000_000, v.prixInvalide).nullable());
+
+const duree = z.coerce
+  .number({ error: v.dureeInvalide })
+  .int(v.dureeInvalide)
+  .min(5, v.dureeInvalide)
+  .max(720, v.dureeInvalide);
+
+const dureeFacultative = z
+  .string()
+  .trim()
+  .transform((s) => (s === "" ? null : Number(s)))
+  .pipe(z.number({ error: v.dureeInvalide }).int(v.dureeInvalide).min(5, v.dureeInvalide).max(720, v.dureeInvalide).nullable());
+
+const listeIds = z.array(z.uuid()).max(200);
+
+export const schemaService = z.object({
+  nom: z.string().trim().min(1, v.nomRequis).max(100, v.texteTropLong),
+  categorie: texteFacultatif(50),
+  description: texteFacultatif(1000),
+  dureeMin: duree,
+  prix: prixObligatoire,
+  actif: z.boolean(),
+  coiffeurs: listeIds,
+});
+
+export const schemaCoiffeur = z.object({
+  nom: z.string().trim().min(1, v.nomRequis).max(100, v.texteTropLong),
+  specialites: z
+    .string()
+    .max(500, v.texteTropLong)
+    .transform((s) =>
+      [...new Set(s.split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 10),
+    ),
+  photo: z.string().trim().max(200).transform((s) => (s === "" ? null : s)),
+  actif: z.boolean(),
+  services: listeIds,
+});
+
+export const schemaModele = z.object({
+  titre: z.string().trim().min(1, v.titreRequis).max(100, v.texteTropLong),
+  description: texteFacultatif(1000),
+  serviceId: z
+    .string()
+    .trim()
+    .transform((s) => (s === "" ? null : s))
+    .pipe(z.uuid().nullable()),
+  prix: prixFacultatif,
+  dureeMin: dureeFacultative,
+  actif: z.boolean(),
+  photos: z.array(z.string().max(200)).max(PHOTOS_MAX_PAR_MODELE, v.tropDePhotos),
+});
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, v.dateInvalide);
+const heure = z.string().regex(HEURE_REGEX, v.heureInvalide);
+
+export const schemaPlage = z
+  .object({
+    jour: z.number().int().min(0).max(6),
+    debut: heure,
+    fin: heure,
+  })
+  .refine((p) => enMinutes(p.fin) > enMinutes(p.debut), v.plageInversee);
+
+export const schemaPlages = z
+  .array(schemaPlage)
+  .max(70)
+  .superRefine((plages, ctx) => {
+    if (premierChevauchement(plages)) ctx.addIssue({ code: "custom", message: v.plagesChevauchent });
+  });
+
+export const schemaIndisponibilite = z
+  .object({
+    dateDebut: date,
+    heureDebut: heure,
+    dateFin: date,
+    heureFin: heure,
+    motif: texteFacultatif(200),
+  })
+  .refine((d) => `${d.dateFin}T${d.heureFin}` > `${d.dateDebut}T${d.heureDebut}`, {
+    message: v.finAvantDebut,
+    path: ["dateFin"],
+  });
+
+export const schemaFermeture = z
+  .object({
+    dateDebut: date,
+    dateFin: date,
+    motif: texteFacultatif(200),
+  })
+  .refine((d) => d.dateFin >= d.dateDebut, { message: v.finAvantDebut, path: ["dateFin"] });
+
+// =============================================================================
+// Utilitaires
+// =============================================================================
+
 /** Regroupe les erreurs Zod par champ pour l'affichage dans les formulaires. */
 export function erreursParChamp(erreur: z.ZodError): Record<string, string> {
   const res: Record<string, string> = {};
@@ -41,4 +169,29 @@ export function erreursParChamp(erreur: z.ZodError): Record<string, string> {
     res[champ] ??= issue.message;
   }
   return res;
+}
+
+/** Lit un champ texte d'un FormData (absent → chaîne vide). */
+export function texte(formData: FormData, nom: string): string {
+  const val = formData.get(nom);
+  return typeof val === "string" ? val : "";
+}
+
+/** Case à cocher : présente → true. */
+export function caseCochee(formData: FormData, nom: string): boolean {
+  return formData.get(nom) !== null;
+}
+
+/** Valeurs multiples (cases à cocher de même nom). */
+export function liste(formData: FormData, nom: string): string[] {
+  return formData.getAll(nom).filter((x): x is string => typeof x === "string");
+}
+
+/** Champ caché contenant du JSON ; JSON invalide → valeur par défaut. */
+export function json<T>(formData: FormData, nom: string, defaut: T): T | unknown {
+  try {
+    return JSON.parse(texte(formData, nom) || "null") ?? defaut;
+  } catch {
+    return defaut;
+  }
 }

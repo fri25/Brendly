@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { creerClientServeur } from "@/lib/supabase/server";
 
@@ -15,7 +16,7 @@ export type UtilisateurCourant = {
  * et son profile, ou redirige vers /connexion.
  * À appeler dans chaque Server Component / Server Action protégé.
  */
-export async function exigerUtilisateur(): Promise<UtilisateurCourant> {
+export const exigerUtilisateur = cache(async (): Promise<UtilisateurCourant> => {
   const supabase = await creerClientServeur();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) redirect("/connexion");
@@ -32,4 +33,4 @@ export async function exigerUtilisateur(): Promise<UtilisateurCourant> {
     nom: profile?.nom ?? "",
     role: (profile?.role ?? "client") as UtilisateurCourant["role"],
   };
-}
+});

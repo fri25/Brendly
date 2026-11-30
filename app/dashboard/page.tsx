@@ -74,6 +74,7 @@ async function ListeSalons() {
         const abo = s.abonnements;
         return (
           <li key={s.id}>
+            <Link href={`/dashboard/${s.id}/services`} className="block rounded-2xl hover:ring-2 hover:ring-marque/40">
             <Carte className="flex flex-col gap-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h2 className="text-lg font-semibold">{s.nom}</h2>
@@ -95,6 +96,7 @@ async function ListeSalons() {
                 </p>
               )}
             </Carte>
+            </Link>
           </li>
         );
       })}

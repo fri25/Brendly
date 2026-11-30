@@ -7,100 +7,7 @@
  * propriétaire agit avec la clé anon + sa propre session (soumis à la RLS).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { randomUUID } from "node:crypto";
-
-const URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-if (!URL || !ANON || !SERVICE) {
-  throw new Error(
-    "Variables Supabase manquantes : lancez `npx supabase start` et remplissez .env.local (voir .env.example).",
-  );
-}
-
-const sansSession = { auth: { persistSession: false, autoRefreshToken: false } };
-const admin = createClient(URL, SERVICE, sansSession);
-const anonyme = createClient(URL, ANON, sansSession);
-
-type Proprietaire = {
-  userId: string;
-  db: SupabaseClient;
-  salonId: string;
-  clientId: string;
-  serviceId: string;
-  coiffeurId: string;
-  rdvId: string;
-};
-
-const suffixe = randomUUID().slice(0, 8);
-const MOT_DE_PASSE = "motdepasse-test-123";
-
-async function creerProprietaire(lettre: "a" | "b", heure: number): Promise<Proprietaire> {
-  const email = `proprio-${lettre}-${suffixe}@test.brendly.local`;
-
-  const { data: u, error: eUser } = await admin.auth.admin.createUser({
-    email,
-    password: MOT_DE_PASSE,
-    email_confirm: true,
-    // Tentative d'élévation via les métadonnées : doit être ignorée par le trigger.
-    user_metadata: { nom: `Proprio ${lettre.toUpperCase()}`, role: "super_admin" },
-  });
-  if (eUser) throw eUser;
-
-  const db = createClient(URL, ANON, sansSession);
-  const { error: eLogin } = await db.auth.signInWithPassword({ email, password: MOT_DE_PASSE });
-  if (eLogin) throw eLogin;
-
-  // Le propriétaire crée lui-même son salon (chemin réel de l'application, soumis à la RLS).
-  const { data: salon, error: eSalon } = await db
-    .from("salons")
-    .insert({
-      proprietaire_id: u.user.id,
-      nom: `Salon ${lettre.toUpperCase()} ${suffixe}`,
-      slug: `salon-${lettre}-${suffixe}`,
-      ville: "Cotonou",
-      telephone: "+22901234567",
-    })
-    .select("id")
-    .single();
-  if (eSalon) throw eSalon;
-
-  // Données métier insérées côté serveur (comme le ferait /api/reservations).
-  const salonId = salon.id as string;
-  const { data: coiffeur } = await admin
-    .from("coiffeurs").insert({ salon_id: salonId, nom: `Coiffeur ${lettre}` })
-    .select("id").single().throwOnError();
-  const { data: service } = await admin
-    .from("services").insert({ salon_id: salonId, nom: "Tresses", duree_min: 60, prix: 5000 })
-    .select("id").single().throwOnError();
-  const { data: client } = await admin
-    .from("clients").insert({ salon_id: salonId, nom: `Client ${lettre}`, telephone: "+22990000001" })
-    .select("id").single().throwOnError();
-  const debut = new Date(Date.UTC(2030, 0, 15, heure));
-  const { data: rdv } = await admin
-    .from("rendez_vous")
-    .insert({
-      salon_id: salonId,
-      client_id: client!.id,
-      coiffeur_id: coiffeur!.id,
-      service_id: service!.id,
-      debut: debut.toISOString(),
-      fin: new Date(debut.getTime() + 3600_000).toISOString(),
-    })
-    .select("id").single().throwOnError();
-
-  return {
-    userId: u.user.id,
-    db,
-    salonId,
-    clientId: client!.id,
-    serviceId: service!.id,
-    coiffeurId: coiffeur!.id,
-    rdvId: rdv!.id,
-  };
-}
+import { admin, anonyme, creerProprietaire, nettoyer, suffixe, type Proprietaire } from "./aide-supabase";
 
 let A: Proprietaire;
 let B: Proprietaire;
@@ -111,11 +18,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // Nettoyage : les salons d'abord (proprietaire_id n'est pas en cascade).
-  for (const p of [A, B].filter(Boolean)) {
-    await admin.from("salons").delete().eq("id", p.salonId);
-    await admin.auth.admin.deleteUser(p.userId);
-  }
+  const proprios = [A, B].filter(Boolean);
+  await nettoyer(proprios.map((p) => p.salonId), proprios.map((p) => p.userId));
 });
 
 describe("Inscription et création de salon", () => {
