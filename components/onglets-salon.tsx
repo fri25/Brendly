@@ -16,13 +16,20 @@ const ONGLETS = [
   { segment: "abonnement", libelle: t.nav.abonnement },
 ] as const;
 
+/** Un coiffeur relié au salon ne voit que son planning et ses indisponibilités (F1.5). */
+const ONGLETS_COIFFEUR = [
+  { segment: "agenda", libelle: t.nav.monPlanning },
+  { segment: "indisponibilites", libelle: t.nav.mesIndisponibilites },
+] as const;
+
 /** Onglets du salon, défilables horizontalement sur mobile. */
-export function OngletsSalon({ salonId }: { salonId: string }) {
+export function OngletsSalon({ salonId, role }: { salonId: string; role: "proprietaire" | "coiffeur" }) {
   const chemin = usePathname();
+  const onglets = role === "coiffeur" ? ONGLETS_COIFFEUR : ONGLETS;
   return (
     <nav aria-label="Sections du salon" className="-mx-4 overflow-x-auto px-4">
       <ul className="flex gap-1 whitespace-nowrap">
-        {ONGLETS.map(({ segment, libelle }) => {
+        {onglets.map(({ segment, libelle }) => {
           const href = `/dashboard/${salonId}/${segment}`;
           const actif = chemin === href || chemin.startsWith(`${href}/`);
           return (

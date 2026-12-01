@@ -7,7 +7,7 @@ import { invaliderVitrine } from "@/lib/invalidation";
 import { reussite, type EtatAction } from "@/lib/etat-action";
 import { synchroniserCoiffeursServices } from "@/lib/liaisons";
 import { BUCKET_PHOTOS, estCheminPhotoValide } from "@/lib/photos";
-import { estUuid, exigerSalon } from "@/lib/salon";
+import { estUuid, exigerAccesSalon, exigerSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
 import {
   caseCochee,
@@ -19,6 +19,16 @@ import {
   schemaPlages,
   texte,
 } from "@/lib/validation";
+
+/**
+ * Indisponibilités : le propriétaire gère toute son équipe, un coiffeur relié
+ * uniquement sa propre fiche (cahier §3). Renvoie le contexte, ou null si refusé.
+ */
+async function accesIndisponibilites(salonId: string, coiffeurId: string) {
+  const acces = await exigerAccesSalon(salonId);
+  if (acces.role === "coiffeur") return acces.coiffeurId === coiffeurId ? acces : null;
+  return (await coiffeurDuSalon(acces.supabase, acces.salon.id, coiffeurId)) ? acces : null;
+}
 
 /** Vérifie que le coiffeur appartient au salon ; renvoie sa ligne ou null. */
 async function coiffeurDuSalon(
@@ -166,8 +176,9 @@ export async function ajouterIndisponibilite(
   _: EtatAction,
   formData: FormData,
 ): Promise<EtatAction> {
-  const { salon, supabase } = await exigerSalon(salonId);
-  if (!(await coiffeurDuSalon(supabase, salon.id, coiffeurId))) return { message: t.commun.introuvable };
+  const acces = await accesIndisponibilites(salonId, coiffeurId);
+  if (!acces) return { message: t.commun.introuvable };
+  const { salon, supabase } = acces;
 
   const res = schemaIndisponibilite.safeParse({
     dateDebut: texte(formData, "dateDebut"),
@@ -199,9 +210,10 @@ export async function supprimerIndisponibilite(
   coiffeurId: string,
   indisponibiliteId: string,
 ): Promise<EtatAction> {
-  const { salon, supabase } = await exigerSalon(salonId);
   if (!estUuid(indisponibiliteId)) return { message: t.commun.introuvable };
-  if (!(await coiffeurDuSalon(supabase, salon.id, coiffeurId))) return { message: t.commun.introuvable };
+  const acces = await accesIndisponibilites(salonId, coiffeurId);
+  if (!acces) return { message: t.commun.introuvable };
+  const { supabase } = acces;
 
   const { error } = await supabase
     .from("indisponibilites")
@@ -213,3 +225,66 @@ export async function supprimerIndisponibilite(
   refresh();
   return {};
 }
+
+// -----------------------------------------------------------------------------
+// Accès des coiffeurs à Brendly (F1.5) : lien d'invitation à usage unique
+// -----------------------------------------------------------------------------
+
+/** Crée (ou remplace) le lien d'invitation d'un coiffeur pas encore relié à un compte. */
+export async function creerInvitation(salonId: string, coiffeurId: string): Promise<EtatAction> {
+  const { salon, supabase } = await exigerSalon(salonId);
+  if (!estUuid(coiffeurId)) return { message: t.commun.introuvable };
+
+  const { data: fiche } = await supabase
+    .from("coiffeurs")
+    .select("profile_id")
+    .eq("id", coiffeurId)
+    .eq("salon_id", salon.id)
+    .maybeSingle<{ profile_id: string | null }>();
+  if (!fiche) return { message: t.commun.introuvable };
+  if (fiche.profile_id) return { message: t.acces.dejaRelie };
+
+  // Un nouveau lien invalide l'ancien (une seule invitation par fiche).
+  const { error: eSuppr } = await supabase
+    .from("invitations_coiffeurs")
+    .delete()
+    .eq("salon_id", salon.id)
+    .eq("coiffeur_id", coiffeurId);
+  if (eSuppr) return { message: t.commun.erreur };
+  const { error } = await supabase.from("invitations_coiffeurs").insert({ salon_id: salon.id, coiffeur_id: coiffeurId });
+  if (error) return { message: t.commun.erreur };
+
+  refresh();
+  return {};
+}
+
+export async function revoquerInvitation(salonId: string, coiffeurId: string): Promise<EtatAction> {
+  const { salon, supabase } = await exigerSalon(salonId);
+  if (!estUuid(coiffeurId)) return { message: t.commun.introuvable };
+  const { error } = await supabase
+    .from("invitations_coiffeurs")
+    .delete()
+    .eq("salon_id", salon.id)
+    .eq("coiffeur_id", coiffeurId);
+  if (error) return { message: t.commun.erreur };
+  refresh();
+  return {};
+}
+
+/** Détache le compte de la fiche : l'accès est coupé immédiatement, l'historique reste. */
+export async function retirerAcces(salonId: string, coiffeurId: string): Promise<EtatAction> {
+  const { salon, supabase } = await exigerSalon(salonId);
+  if (!estUuid(coiffeurId)) return { message: t.commun.introuvable };
+  const { data, error } = await supabase
+    .from("coiffeurs")
+    .update({ profile_id: null })
+    .eq("id", coiffeurId)
+    .eq("salon_id", salon.id)
+    .select("id")
+    .maybeSingle();
+  if (error) return { message: t.commun.erreur };
+  if (!data) return { message: t.commun.introuvable };
+  refresh();
+  return {};
+}
+

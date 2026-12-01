@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#a61e4d">
+  <meta name="robots" content="noindex">
+  <title>Hors ligne · Brendly</title>
+  <!-- Page autonome servie par le service worker quand le réseau manque :
+       aucune ressource externe, tout est ici. -->
+  <style>
+    :root { --fond: #faf7f2; --surface: #fff; --texte: #1a1714; --attenue: #6b6259; --bordure: #e6dfd5; --marque: #a61e4d; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fond: #12100e; --surface: #1c1916; --texte: #f2ede6; --attenue: #a89f94; --bordure: #2e2924; --marque: #c92a60; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px 16px; background: var(--fond); color: var(--texte);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main {
+      width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; gap: 16px;
+      padding: 32px 24px; text-align: center; background: var(--surface);
+      border: 1px solid var(--bordure); border-radius: 24px;
+    }
+    svg { width: 64px; height: 64px; }
+    h1 { margin: 0; font-size: 1.375rem; }
+    p { margin: 0; color: var(--attenue); }
+    button {
+      width: 100%; height: 48px; margin-top: 8px; border: 0; border-radius: 12px;
+      background: var(--marque); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    button:focus-visible { outline: 3px solid var(--texte); outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <svg viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="112" fill="#a61e4d" />
+      <path fill="#fff" fill-rule="evenodd" d="M147 104 H257 C317 104 353 136 353 184 C353 214 337 236 311 246 C345 256 365 282 365 318 C365 372 325 408 261 408 H147 Z M203 152 H251 C279 152 295 166 295 188 C295 210 279 224 251 224 H203 Z M203 270 H257 C289 270 307 286 307 312 C307 338 289 360 257 360 H203 Z" />
+    </svg>
+    <h1>Pas de connexion internet</h1>
+    <p>Vérifiez votre connexion (données mobiles ou Wi-Fi), puis réessayez. Rien n'est perdu.</p>
+    <button type="button" onclick="location.reload()">Réessayer</button>
+  </main>
+  <script>
+    // Retour automatique dès que la connexion revient.
+    addEventListener("online", () => location.reload());
+  </script>
+</body>
+</html>

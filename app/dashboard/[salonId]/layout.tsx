@@ -6,7 +6,7 @@ import { OngletsSalon } from "@/components/onglets-salon";
 import { Squelette } from "@/components/ui";
 import { dateSuspension, joursRestants, type EtatAbonnement } from "@/lib/abonnement";
 import { lireParametres } from "@/lib/abonnement-serveur";
-import { exigerSalon } from "@/lib/salon";
+import { exigerAccesSalon, exigerSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
 
 type Props = { children: React.ReactNode; params: Promise<{ salonId: string }> };
@@ -28,12 +28,17 @@ export default function SalonLayout({ children, params }: Props) {
 
 async function EnTeteSalon({ params }: { params: Props["params"] }) {
   const { salonId } = await params;
-  const { salon, supabase } = await exigerSalon(salonId);
-  const { data: abonnement } = await supabase
-    .from("abonnements")
-    .select("statut, essai_fin, periode_fin")
-    .eq("salon_id", salon.id)
-    .maybeSingle<EtatAbonnement>();
+  // Propriétaire ou coiffeur relié : chaque page vérifie ensuite ses propres droits.
+  const { salon, supabase, role } = await exigerAccesSalon(salonId);
+  // L'abonnement ne regarde que le propriétaire (et n'est lisible que par lui).
+  const { data: abonnement } =
+    role === "proprietaire"
+      ? await supabase
+          .from("abonnements")
+          .select("statut, essai_fin, periode_fin")
+          .eq("salon_id", salon.id)
+          .maybeSingle<EtatAbonnement>()
+      : { data: null };
 
   return (
     <div className="flex flex-col gap-3">
@@ -45,7 +50,7 @@ async function EnTeteSalon({ params }: { params: Props["params"] }) {
         <p className="text-xl font-bold">{salon.nom}</p>
         <p className="font-mono text-sm text-attenue break-all">/{salon.slug}</p>
       </div>
-      <OngletsSalon salonId={salon.id} />
+      <OngletsSalon salonId={salon.id} role={role} />
     </div>
   );
 }

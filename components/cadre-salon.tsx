@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Fraunces } from "next/font/google";
+import { CouleurTheme } from "@/components/couleur-theme";
 import { teinte } from "@/lib/couleurs";
 
 /** Police des titres de l'interface client (style éditorial). */
@@ -25,6 +26,7 @@ export function CadreSalon({ couleur, children, className = "" }: { couleur: str
 
   return (
     <div className={`cadre-salon ${fraunces.variable} flex min-h-full flex-1 flex-col ${className}`} style={style}>
+      <CouleurTheme couleur={t.clair} />
       {children}
     </div>
   );

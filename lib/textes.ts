@@ -62,6 +62,8 @@ export const t = {
     creerSalon: "Créer un salon",
     adressePublique: "Adresse publique",
     essaiJusquau: "Essai gratuit jusqu'au",
+    ouJeTravaille: "Salons où je travaille",
+    ouvrirPlanning: "Voir mon planning",
   },
   salon: {
     nouveauTitre: "Créer mon salon",
@@ -161,6 +163,8 @@ export const t = {
     notifications: "SMS",
     abonnement: "Abonnement",
     mesSalons: "Mes salons",
+    monPlanning: "Mon planning",
+    mesIndisponibilites: "Mes indisponibilités",
   },
   profilSalon: {
     titre: "Mon salon",
@@ -228,6 +232,47 @@ export const t = {
     confirmerSuppression: "Supprimer définitivement ce coiffeur ?",
     suppressionImpossible:
       "Ce coiffeur a déjà des rendez-vous : désactivez-le plutôt que de le supprimer.",
+    compteRelie: "Compte relié",
+    invitationEnCours: "Invitation envoyée",
+  },
+  acces: {
+    titre: "Accès à Brendly",
+    description:
+      "Invitez ce coiffeur à créer son compte : il verra son planning, pourra marquer ses rendez-vous terminés ou absents et déclarer ses indisponibilités. Il n'aura accès à rien d'autre.",
+    inviter: "Créer un lien d'invitation",
+    lien: "Lien d'invitation",
+    lienAide: (date: string) => `À usage unique, valable jusqu'au ${date}. Envoyez-le uniquement à ce coiffeur.`,
+    copier: "Copier le lien",
+    copie: "Lien copié",
+    partagerWhatsApp: "Envoyer par WhatsApp",
+    messageInvitation: (salon: string, lien: string) =>
+      `Bonjour ! Rejoins l'équipe de ${salon} sur Brendly pour consulter ton planning : ${lien}`,
+    nouveauLien: "Générer un nouveau lien",
+    expiree: "Ce lien a expiré.",
+    revoquer: "Annuler l'invitation",
+    confirmerRevocation: "Annuler cette invitation ? Le lien ne fonctionnera plus.",
+    relieA: "Relié au compte",
+    retirer: "Retirer l'accès",
+    confirmerRetrait:
+      "Retirer l'accès de ce coiffeur ? Il ne verra plus son planning. Ses rendez-vous restent dans l'agenda.",
+    dejaRelie: "Ce coiffeur a déjà un compte relié.",
+  },
+  invitation: {
+    titre: "Invitation",
+    rejoindre: (salon: string) => `Rejoindre l'équipe de ${salon}`,
+    pourQui: (coiffeur: string) => `Cette invitation est destinée à ${coiffeur}.`,
+    ceQueVousVerrez:
+      "Avec votre compte, vous verrez votre planning et vos rendez-vous, et vous pourrez déclarer vos indisponibilités.",
+    connecteEnTantQue: (nom: string) => `Vous êtes connecté en tant que ${nom}.`,
+    accepter: "Accepter l'invitation",
+    creerCompte: "Créer mon compte",
+    seConnecter: "J'ai déjà un compte",
+    invalide: "Ce lien d'invitation n'est pas valide ou a déjà été utilisé.",
+    expiree: "Ce lien d'invitation a expiré. Demandez-en un nouveau au salon.",
+    dejaLie: "Ce poste a déjà été rattaché à un compte. Demandez un nouveau lien au salon.",
+    proprietaire: "Vous êtes le propriétaire de ce salon : vous y avez déjà accès.",
+    dejaMembre: "Votre compte fait déjà partie de l'équipe de ce salon.",
+    ouvrirSalon: "Ouvrir le salon",
   },
   horaires: {
     titreCoiffeur: "Horaires de la semaine",
@@ -245,6 +290,8 @@ export const t = {
   indisponibilites: {
     titre: "Indisponibilités",
     description: "Congés, pauses, absences ponctuelles.",
+    descriptionCoiffeur:
+      "Congés, pauses, absences ponctuelles : les clients ne pourront pas réserver avec vous sur ces périodes.",
     aucune: "Aucune indisponibilité à venir.",
     debut: "Début",
     fin: "Fin",
@@ -470,6 +517,9 @@ export const t = {
     nonTermine: "Vous pourrez donner votre avis une fois votre rendez-vous terminé.",
     noteRequise: "Choisissez une note de 1 à 5.",
     voirSalon: "Voir le salon",
+  },
+  pwa: {
+    horsLigne: "Pas de connexion internet : vérifiez votre réseau avant d'enregistrer.",
   },
   commun: {
     enCours: "Patientez…",

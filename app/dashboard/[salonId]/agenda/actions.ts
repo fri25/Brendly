@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import type { EtatAction } from "@/lib/etat-action";
 import { notifierSansErreur, type Evenement } from "@/lib/notifications";
-import { estUuid, exigerSalon } from "@/lib/salon";
+import { estUuid, exigerAccesSalon, exigerSalon } from "@/lib/salon";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/textes";
 import { caseCochee, erreursParChamp, schemaDeplacementManuel, schemaRdvManuel, texte } from "@/lib/validation";
@@ -22,6 +22,9 @@ const TRANSITIONS: Record<Exclude<Statut, "en_attente">, Statut[]> = {
 };
 
 const CHEVAUCHEMENT = "23P01";
+
+/** Seules transitions permises à un coiffeur relié (cf. trigger verifier_modif_rdv_coiffeur). */
+const COIFFEUR_PEUT: Statut[] = ["termine", "absent"];
 
 /**
  * SMS au client après une action du salon, envoyé après la réponse.
@@ -126,26 +129,25 @@ export async function changerStatut(
   rdvId: string,
   cible: keyof typeof TRANSITIONS,
 ): Promise<EtatAction> {
-  const { salon, supabase } = await exigerSalon(salonId);
+  const { salon, supabase, role, coiffeurId } = await exigerAccesSalon(salonId);
   if (!estUuid(rdvId) || !(cible in TRANSITIONS)) return { message: t.commun.introuvable };
+  // Un coiffeur relié ne fait que clore SES rendez-vous (F1.5 ; la base l'impose aussi).
+  if (role === "coiffeur" && !COIFFEUR_PEUT.includes(cible)) return { message: t.commun.introuvable };
 
-  const { data: actuel } = await supabase
-    .from("rendez_vous")
-    .select("statut")
-    .eq("id", rdvId)
-    .eq("salon_id", salon.id)
-    .maybeSingle<{ statut: Statut }>();
+  let lecture = supabase.from("rendez_vous").select("statut").eq("id", rdvId).eq("salon_id", salon.id);
+  if (coiffeurId) lecture = lecture.eq("coiffeur_id", coiffeurId);
+  const { data: actuel } = await lecture.maybeSingle<{ statut: Statut }>();
   if (!actuel || !TRANSITIONS[cible].includes(actuel.statut)) return { message: t.commun.introuvable };
 
   // Mise à jour conditionnée au statut lu : deux clics concurrents ne passent pas.
-  const { data, error } = await supabase
+  let maj = supabase
     .from("rendez_vous")
     .update({ statut: cible })
     .eq("id", rdvId)
     .eq("salon_id", salon.id)
-    .eq("statut", actuel.statut)
-    .select("id")
-    .maybeSingle();
+    .eq("statut", actuel.statut);
+  if (coiffeurId) maj = maj.eq("coiffeur_id", coiffeurId);
+  const { data, error } = await maj.select("id").maybeSingle();
   if (error) return { message: error.code === CHEVAUCHEMENT ? t.agenda.chevauchement : t.commun.erreur };
   if (!data) return { message: t.commun.introuvable };
 

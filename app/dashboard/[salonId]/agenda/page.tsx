@@ -7,7 +7,7 @@ import { Badge, Carte, EnTetePage, LienBouton } from "@/components/ui";
 import { estFerme, jourSemaine } from "@/lib/creneaux";
 import { normaliserHeure } from "@/lib/horaires";
 import { bornesJour } from "@/lib/reservation";
-import { estUuid, exigerSalon } from "@/lib/salon";
+import { estUuid, exigerAccesSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
 
 export const metadata: Metadata = { title: t.agenda.titre };
@@ -32,13 +32,16 @@ type Horaire = { coiffeur_id: string; jour_semaine: number; heure_debut: string;
 
 export default async function PageAgenda({ params, searchParams }: Props) {
   const [{ salonId }, sp] = await Promise.all([params, searchParams]);
-  const { salon, supabase } = await exigerSalon(salonId);
+  // Propriétaire : tout le salon. Coiffeur relié : son seul planning (la RLS
+  // ne lui renvoie de toute façon que ses rendez-vous).
+  const { salon, supabase, role, coiffeurId } = await exigerAccesSalon(salonId);
+  const estCoiffeur = role === "coiffeur";
   const fuseau = salon.fuseau_horaire;
 
   const aujourdhui = formatInTimeZone(new Date(), fuseau, "yyyy-MM-dd");
   const vue = sp.vue === "semaine" ? "semaine" : "jour";
   const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) && isValid(parseISO(sp.date)) ? sp.date : aujourdhui;
-  const coiffeurFiltre = sp.coiffeur && estUuid(sp.coiffeur) ? sp.coiffeur : null;
+  const coiffeurFiltre = estCoiffeur ? coiffeurId : sp.coiffeur && estUuid(sp.coiffeur) ? sp.coiffeur : null;
 
   const premierJour = vue === "jour" ? date : format(startOfWeek(parseISO(date), { weekStartsOn: 1 }), "yyyy-MM-dd");
   const jours = Array.from({ length: vue === "jour" ? 1 : 7 }, (_, i) => format(addDays(parseISO(premierJour), i), "yyyy-MM-dd"));
@@ -97,7 +100,9 @@ export default async function PageAgenda({ params, searchParams }: Props) {
   const lien = (changes: Record<string, string | null>) => {
     const p = new URLSearchParams();
     const valeurs = { vue, date, coiffeur: coiffeurFiltre, ...changes };
-    for (const [k, val] of Object.entries(valeurs)) if (val && !(k === "vue" && val === "jour")) p.set(k, val);
+    for (const [k, val] of Object.entries(valeurs)) {
+      if (val && !(k === "vue" && val === "jour") && !(k === "coiffeur" && estCoiffeur)) p.set(k, val);
+    }
     const qs = p.toString();
     return qs ? `${base}?${qs}` : base;
   };
@@ -114,8 +119,8 @@ export default async function PageAgenda({ params, searchParams }: Props) {
   return (
     <>
       <EnTetePage
-        titre={t.agenda.titre}
-        action={<LienBouton href={`${base}/nouveau?date=${date}`}>+ {t.agenda.nouveau}</LienBouton>}
+        titre={estCoiffeur ? t.nav.monPlanning : t.agenda.titre}
+        action={estCoiffeur ? undefined : <LienBouton href={`${base}/nouveau?date=${date}`}>+ {t.agenda.nouveau}</LienBouton>}
       />
 
       {/* Navigation : vue, période, coiffeur. Tout passe par l'URL (partageable, bouton retour). */}
@@ -156,7 +161,7 @@ export default async function PageAgenda({ params, searchParams }: Props) {
           </Link>
         </div>
 
-        {tousCoiffeurs.length > 1 && (
+        {!estCoiffeur && tousCoiffeurs.length > 1 && (
           <div className="-mx-4 overflow-x-auto px-4">
             <div className="flex gap-2 whitespace-nowrap">
               {[{ id: null, nom: t.agenda.tousCoiffeurs }, ...tousCoiffeurs.map((c) => ({ id: c.id as string, nom: c.nom as string }))].map((c) => (

@@ -5,7 +5,7 @@ import { fr } from "date-fns/locale";
 import { BoutonSupprimer } from "@/components/bouton-supprimer";
 import { JournalNotifications, type LigneJournal } from "@/components/journal-notifications";
 import { Badge, Carte, LienRetour } from "@/components/ui";
-import { estUuid, exigerSalon } from "@/lib/salon";
+import { estUuid, exigerAccesSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
 import { changerStatut, deplacerRdvSalon } from "../actions";
 import { BoutonAction } from "@/components/bouton-action";
@@ -29,23 +29,32 @@ type Rdv = {
 export default async function PageRdv({ params }: { params: Promise<{ salonId: string; rdvId: string }> }) {
   const { salonId, rdvId } = await params;
   if (!estUuid(rdvId)) notFound();
-  const { salon, supabase } = await exigerSalon(salonId);
+  const { salon, supabase, role, coiffeurId } = await exigerAccesSalon(salonId);
+  const estCoiffeur = role === "coiffeur";
+
+  let requeteRdv = supabase
+    .from("rendez_vous")
+    .select("id, debut, fin, statut, origine, coiffeur_id, token_public, clients(nom, telephone, email), services(nom), coiffeurs(nom)")
+    .eq("id", rdvId)
+    .eq("salon_id", salon.id);
+  // Un coiffeur n'ouvre que ses rendez-vous (filtre explicite, en plus de la RLS).
+  if (estCoiffeur) requeteRdv = requeteRdv.eq("coiffeur_id", coiffeurId);
 
   const [{ data: rdv }, { data: coiffeurs }, { data: journal }] = await Promise.all([
-    supabase
-      .from("rendez_vous")
-      .select("id, debut, fin, statut, origine, coiffeur_id, token_public, clients(nom, telephone, email), services(nom), coiffeurs(nom)")
-      .eq("id", rdvId)
-      .eq("salon_id", salon.id)
-      .maybeSingle<Rdv>(),
-    supabase.from("coiffeurs").select("id, nom").eq("salon_id", salon.id).eq("actif", true).order("nom"),
-    supabase
-      .from("notifications")
-      .select("id, type, destinataire, statut, contenu, erreur, created_at")
-      .eq("salon_id", salon.id)
-      .eq("rendez_vous_id", rdvId)
-      .order("created_at", { ascending: false })
-      .returns<LigneJournal[]>(),
+    requeteRdv.maybeSingle<Rdv>(),
+    estCoiffeur
+      ? Promise.resolve({ data: [] })
+      : supabase.from("coiffeurs").select("id, nom").eq("salon_id", salon.id).eq("actif", true).order("nom"),
+    // Le journal des SMS n'est lisible que par le propriétaire.
+    estCoiffeur
+      ? Promise.resolve({ data: [] as LigneJournal[] })
+      : supabase
+          .from("notifications")
+          .select("id, type, destinataire, statut, contenu, erreur, created_at")
+          .eq("salon_id", salon.id)
+          .eq("rendez_vous_id", rdvId)
+          .order("created_at", { ascending: false })
+          .returns<LigneJournal[]>(),
   ]);
   if (!rdv) notFound();
 
@@ -84,7 +93,7 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
           )}
           {rdv.clients?.email && <span className="text-sm text-attenue">{rdv.clients.email}</span>}
         </div>
-        {actif && (
+        {actif && !estCoiffeur && (
           <p className="text-xs text-attenue">
             {ta.lienClient} : <span className="break-all font-mono">{lienClient}</span>
           </p>
@@ -92,17 +101,17 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
       </Carte>
 
       <div className="grid grid-cols-2 gap-3">
-        {rdv.statut === "en_attente" && <BoutonAction action={statut("confirme")} libelle={ta.confirmer} variante="plein" />}
+        {rdv.statut === "en_attente" && !estCoiffeur && <BoutonAction action={statut("confirme")} libelle={ta.confirmer} variante="plein" />}
         {rdv.statut === "confirme" && (
           <>
             <BoutonAction action={statut("termine")} libelle={ta.terminer} variante="plein" />
             <BoutonAction action={statut("absent")} libelle={ta.absent} />
           </>
         )}
-        {(rdv.statut === "termine" || rdv.statut === "absent") && <BoutonAction action={statut("confirme")} libelle={ta.retablir} />}
+        {(rdv.statut === "termine" || rdv.statut === "absent") && !estCoiffeur && <BoutonAction action={statut("confirme")} libelle={ta.retablir} />}
       </div>
 
-      {actif && (
+      {actif && !estCoiffeur && (
         <>
           <Carte className="flex flex-col gap-4">
             <h2 className="text-lg font-bold">{ta.deplacer}</h2>
@@ -118,10 +127,12 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
         </>
       )}
 
-      <Carte className="flex flex-col gap-2">
-        <h2 className="text-lg font-bold">{ta.notifications}</h2>
-        <JournalNotifications lignes={journal ?? []} fuseau={fuseau} />
-      </Carte>
+      {!estCoiffeur && (
+        <Carte className="flex flex-col gap-2">
+          <h2 className="text-lg font-bold">{ta.notifications}</h2>
+          <JournalNotifications lignes={journal ?? []} fuseau={fuseau} />
+        </Carte>
+      )}
     </div>
   );
 }

@@ -25,6 +25,7 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
     motDePasse: String(formData.get("motDePasse") ?? ""),
   };
   const valeurs = { nom: brut.nom, email: brut.email };
+  const suite = formData.get("suite") ? cheminSur(formData.get("suite")) : null;
 
   const res = schemaInscription.safeParse(brut);
   if (!res.success) return { erreurs: erreursParChamp(res.error), valeurs };
@@ -36,7 +37,8 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
     options: {
       // Seul le nom est transmis ; le rôle est fixé en base (trigger creer_profile).
       data: { nom: res.data.nom },
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/connexion`,
+      // Après confirmation de l'email, on reprend là où l'utilisateur allait (ex. une invitation).
+      emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/connexion${suite ? `?suite=${encodeURIComponent(suite)}` : ""}`,
     },
   });
 
@@ -48,7 +50,8 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
   // Confirmation d'email activée (production) : pas encore de session.
   if (!data.session) return { succes: t.auth.verifierEmail };
 
-  redirect("/dashboard/salons/nouveau");
+  // Sans destination précise, un nouveau compte crée d'abord son salon.
+  redirect(suite ?? "/dashboard/salons/nouveau");
 }
 
 export async function connecter(_: EtatFormulaire, formData: FormData): Promise<EtatFormulaire> {
