@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { t } from "@/lib/textes";
 
 const ONGLETS = [
+  { segment: "salon", libelle: t.nav.salon },
   { segment: "services", libelle: t.nav.services },
   { segment: "equipe", libelle: t.nav.equipe },
   { segment: "modeles", libelle: t.nav.modeles },

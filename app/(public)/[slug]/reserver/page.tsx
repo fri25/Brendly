@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { formatInTimeZone } from "date-fns-tz";
+import { CadreSalon } from "@/components/cadre-salon";
+import { EnTeteSalon } from "@/components/entete-salon";
 import { t } from "@/lib/textes";
 import { chargerVitrine } from "@/lib/vitrine";
 import { ParcoursReservation } from "./parcours";
@@ -24,17 +25,17 @@ export default async function PageReserver({ params, searchParams }: Props) {
   const aujourdhui = formatInTimeZone(new Date(), vitrine.salon.fuseau_horaire, "yyyy-MM-dd");
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 py-6">
-      <Link href={`/${slug}`} className="self-start text-sm text-attenue hover:text-texte">
-        ← {vitrine.salon.nom}
-      </Link>
-      <h1 className="text-2xl font-bold">{t.parcours.titre}</h1>
-      <ParcoursReservation
-        vitrine={vitrine}
-        aujourdhui={aujourdhui}
-        serviceInitial={typeof service === "string" ? service : null}
-        modeleInitial={typeof modele === "string" ? modele : null}
-      />
-    </main>
+    <CadreSalon couleur={vitrine.salon.couleur}>
+      <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-6">
+        <EnTeteSalon nom={vitrine.salon.nom} slug={slug} logo={vitrine.salon.logo_url} />
+        <h1 className="font-display text-4xl leading-tight">{t.parcours.titre}</h1>
+        <ParcoursReservation
+          vitrine={vitrine}
+          aujourdhui={aujourdhui}
+          serviceInitial={typeof service === "string" ? service : null}
+          modeleInitial={typeof modele === "string" ? modele : null}
+        />
+      </main>
+    </CadreSalon>
   );
 }

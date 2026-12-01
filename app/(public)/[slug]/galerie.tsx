@@ -17,24 +17,39 @@ export type ModeleGalerie = {
 };
 
 /** Galerie des modèles filtrable par catégorie (F4.2) avec « Réserver ce style » (F4.3). */
-export function Galerie({ slug, devise, modeles }: { slug: string; devise: string; modeles: ModeleGalerie[] }) {
-  const categories = [...new Set(modeles.map((m) => m.categorie).filter((c): c is string => Boolean(c)))];
+export function Galerie({
+  slug,
+  devise,
+  modeles,
+  ordreCategories,
+}: {
+  slug: string;
+  devise: string;
+  modeles: ModeleGalerie[];
+  /** Ordre des catégories choisi par le salon (le même que pour les prestations). */
+  ordreCategories: string[];
+}) {
+  const presentes = new Set(modeles.map((m) => m.categorie).filter((c): c is string => Boolean(c)));
+  const categories = [
+    ...ordreCategories.filter((c) => presentes.has(c)),
+    ...[...presentes].filter((c) => !ordreCategories.includes(c)).sort((a, b) => a.localeCompare(b, "fr")),
+  ];
   const [filtre, setFiltre] = useState<string | null>(null);
   const visibles = filtre ? modeles.filter((m) => m.categorie === filtre) : modeles;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-5">
       {categories.length > 1 && (
-        <div className="-mx-4 overflow-x-auto px-4">
-          <div className="flex gap-2 whitespace-nowrap">
+        <div className="-mx-5 overflow-x-auto px-5">
+          <div className="flex gap-6 whitespace-nowrap border-b border-bordure">
             {[null, ...categories].map((c) => (
               <button
                 key={c ?? "tout"}
                 type="button"
                 aria-pressed={filtre === c}
                 onClick={() => setFiltre(c)}
-                className={`h-10 rounded-full px-4 text-sm font-medium transition ${
-                  filtre === c ? "bg-marque text-white" : "border border-bordure bg-surface hover:border-marque"
+                className={`-mb-px border-b-2 pb-2.5 text-sm font-medium transition ${
+                  filtre === c ? "border-marque text-texte" : "border-transparent text-attenue hover:text-texte"
                 }`}
               >
                 {c ?? t.vitrine.tout}
@@ -43,32 +58,50 @@ export function Galerie({ slug, devise, modeles }: { slug: string; devise: strin
           </div>
         </div>
       )}
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {visibles.map((m) => (
-          <li key={m.id} className="flex flex-col overflow-hidden rounded-2xl border border-bordure bg-surface">
-            {m.photo ? (
-              // Photos compressées à l'envoi ; chargement différé pour les connexions mobiles.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={urlPhoto(m.photo) ?? ""} alt={m.titre} loading="lazy" className="aspect-square w-full object-cover" />
-            ) : (
-              <div className="aspect-square w-full bg-marque/10" aria-hidden />
-            )}
-            <div className="flex flex-1 flex-col gap-2 p-3">
-              <span className="font-medium leading-tight">{m.titre}</span>
-              <span className="text-sm text-attenue">
-                {[formaterPrix(m.prix, devise), formaterDuree(m.duree)].filter(Boolean).join(" · ")}
-              </span>
-              {m.reservable && (
-                <Link
-                  href={`/${slug}/reserver?modele=${m.id}`}
-                  className="mt-auto inline-flex h-10 items-center justify-center rounded-xl bg-marque px-3 text-sm font-semibold text-white hover:bg-marque-fonce"
-                >
-                  {t.vitrine.reserverCeStyle}
+
+      <ul className="grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-3">
+        {visibles.map((m) => {
+          const url = urlPhoto(m.photo);
+          const infos = [formaterPrix(m.prix, devise), formaterDuree(m.duree)].filter(Boolean).join(" · ");
+          const contenu = (
+            <>
+              <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-sable">
+                {url ? (
+                  // Photos compressées à l'envoi ; chargement différé pour les connexions mobiles.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={url} alt={m.titre} loading="lazy" className="size-full object-cover transition duration-500 group-hover:scale-105" />
+                ) : (
+                  // Sans photo : carte typographique plutôt qu'un bloc vide.
+                  <div className="flex size-full flex-col items-center justify-center gap-3 p-4 text-center">
+                    <span className="h-px w-8 bg-marque" aria-hidden />
+                    <span className="font-display text-lg leading-snug text-texte/80 italic">{m.titre}</span>
+                    <span className="h-px w-8 bg-marque" aria-hidden />
+                  </div>
+                )}
+              </div>
+              <div className="mt-2.5 flex flex-col gap-0.5">
+                <span className="font-display text-base leading-snug">{m.titre}</span>
+                {infos && <span className="text-sm text-attenue">{infos}</span>}
+                {m.reservable && (
+                  <span className="mt-1 text-sm font-semibold text-accent">
+                    {t.vitrine.reserverCeStyle} <span aria-hidden>→</span>
+                  </span>
+                )}
+              </div>
+            </>
+          );
+          return (
+            <li key={m.id}>
+              {m.reservable ? (
+                <Link href={`/${slug}/reserver?modele=${m.id}`} className="group block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-marque">
+                  {contenu}
                 </Link>
+              ) : (
+                <div className="group">{contenu}</div>
               )}
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

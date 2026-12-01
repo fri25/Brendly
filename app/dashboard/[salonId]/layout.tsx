@@ -74,7 +74,7 @@ async function BandeauAbonnement({ salonId, fuseau, abonnement }: { salonId: str
       href={`/dashboard/${salonId}/abonnement`}
       role={grave ? "alert" : "status"}
       className={`flex flex-col gap-1 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
-        grave ? "border-erreur/30 bg-erreur/10 text-erreur" : "border-marque/30 bg-marque/10 text-marque"
+        grave ? "border-erreur/30 bg-erreur/10 text-erreur" : "border-marque/30 bg-marque/10 text-accent"
       }`}
     >
       <span className="font-medium">{texte}</span>

@@ -33,7 +33,7 @@ export function FormulaireAvis({ action }: { action: (etat: EtatAction, formData
               <span
                 aria-hidden
                 className={`flex size-12 items-center justify-center rounded-xl text-4xl leading-none transition peer-focus-visible:ring-2 peer-focus-visible:ring-marque ${
-                  n <= note ? "text-marque" : "text-bordure"
+                  n <= note ? "text-accent" : "text-bordure"
                 }`}
               >
                 ★

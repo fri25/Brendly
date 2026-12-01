@@ -60,7 +60,7 @@ export default async function PageAdmin({ searchParams }: { searchParams: Promis
       <EnTetePage titre={t.admin.salons} />
 
       {(enAttente ?? 0) > 0 && (
-        <Link href="/admin/paiements" className="rounded-xl border border-marque/30 bg-marque/10 px-4 py-3 text-sm font-semibold text-marque">
+        <Link href="/admin/paiements" className="rounded-xl border border-marque/30 bg-marque/10 px-4 py-3 text-sm font-semibold text-accent">
           {t.admin.paiements} : {enAttente} →
         </Link>
       )}

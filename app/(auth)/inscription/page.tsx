@@ -13,7 +13,7 @@ export default function PageInscription() {
       <FormulaireInscription />
       <p className="text-center text-sm text-attenue">
         {t.auth.dejaInscrit}{" "}
-        <Link href="/connexion" className="font-semibold text-marque underline-offset-4 hover:underline">
+        <Link href="/connexion" className="font-semibold text-accent underline-offset-4 hover:underline">
           {t.auth.lienConnexion}
         </Link>
       </p>

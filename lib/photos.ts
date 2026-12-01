@@ -8,13 +8,13 @@
 export const BUCKET_PHOTOS = "salons";
 export const PHOTOS_MAX_PAR_MODELE = 6;
 
-export type DossierPhoto = "modeles" | "coiffeurs";
+export type DossierPhoto = "modeles" | "coiffeurs" | "salon";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /** Vrai si le chemin appartient bien à ce salon et à ce dossier. */
 export function estCheminPhotoValide(chemin: string, salonId: string, dossier: DossierPhoto): boolean {
-  const re = new RegExp(`^${UUID}/(modeles|coiffeurs)/${UUID}\\.(webp|jpg|png)$`);
+  const re = new RegExp(`^${UUID}/(modeles|coiffeurs|salon)/${UUID}\\.(webp|jpg|png)$`);
   return re.test(chemin) && chemin.startsWith(`${salonId}/${dossier}/`);
 }
 

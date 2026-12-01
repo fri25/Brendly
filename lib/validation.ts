@@ -3,6 +3,7 @@ import { t } from "@/lib/textes";
 import { HEURE_REGEX, enMinutes, premierChevauchement } from "@/lib/horaires";
 import { PHOTOS_MAX_PAR_MODELE } from "@/lib/photos";
 import { normaliserTelephone } from "@/lib/telephone";
+import { CLES_COULEURS, type CleCouleur } from "@/lib/couleurs";
 
 const v = t.validation;
 
@@ -280,6 +281,39 @@ export const schemaParametres = z.object({
 });
 
 export const schemaJoursOfferts = z.coerce.number().int().min(1).max(365);
+
+// =============================================================================
+// Identité du salon (page « Mon salon »)
+// =============================================================================
+
+const telephoneInternational = z
+  .string()
+  .max(30)
+  .transform((s, ctx) => {
+    const n = normaliserTelephone(s);
+    if (!n) {
+      ctx.addIssue({ code: "custom", message: v.telephoneInvalide });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+export const schemaProfilSalon = z.object({
+  nom: z.string().trim().min(2, v.nomSalonCourt).max(100, v.nomSalonLong),
+  description: texteFacultatif(600),
+  adresse: texteFacultatif(200),
+  ville: z.string().trim().min(1, v.villeRequise).max(100),
+  telephone: telephoneInternational,
+  whatsapp: z
+    .string()
+    .trim()
+    .transform((s) => (s === "" ? null : s))
+    .pipe(telephoneInternational.nullable()),
+  couleur: z.enum(CLES_COULEURS as [CleCouleur, ...CleCouleur[]]),
+  logo: z.string().trim().max(200).transform((s) => (s === "" ? null : s)),
+  couverture: z.string().trim().max(200).transform((s) => (s === "" ? null : s)),
+  ordreCategories: z.array(z.string().trim().min(1).max(50)).max(30),
+});
 
 // =============================================================================
 // Utilitaires

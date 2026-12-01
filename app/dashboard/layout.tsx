@@ -7,7 +7,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-full flex-1 flex-col">
       <header className="sticky top-0 z-10 border-b border-bordure bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4">
-          <Link href="/dashboard" className="text-lg font-bold text-marque">
+          <Link href="/dashboard" className="text-lg font-bold text-accent">
             {t.app.nom}
           </Link>
           <form action={deconnecter}>

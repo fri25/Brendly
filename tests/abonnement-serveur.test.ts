@@ -43,7 +43,14 @@ async function declarer(p: Proprietaire, aboId: string, ref = reference()) {
     .single();
 }
 
+// Les tests posent les paramètres dont ils dépendent (prix, essai, grâce) et remettent
+// ensuite ceux de la base locale tels qu'ils étaient (ils ont pu être modifiés dans /admin).
+const PARAMETRES_TEST = { prix_mensuel: 15000, essai_jours: 30, grace_jours: 5 };
+let parametresAvant: Record<string, unknown> | null = null;
+
 beforeAll(async () => {
+  parametresAvant = (await admin.from("parametres_plateforme").select("prix_mensuel, essai_jours, grace_jours").single()).data;
+  await admin.from("parametres_plateforme").update(PARAMETRES_TEST).eq("id", true).throwOnError();
   A = await creerProprietaire("k", 9);
   B = await creerProprietaire("l", 9);
   C = await creerProprietaire("m", 9);
@@ -54,6 +61,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (parametresAvant) await admin.from("parametres_plateforme").update(parametresAvant).eq("id", true);
   const proprios = [A, B, C].filter(Boolean);
   await nettoyer(
     proprios.map((p) => p.salonId),
@@ -78,7 +86,7 @@ describe("paramètres de la plateforme", () => {
     const { data: salon } = await A.db
       .from("salons").insert({ proprietaire_id: A.userId, nom: "Essai court", slug: `essai-court-${randomUUID().slice(0, 8)}` })
       .select("id").single();
-    await admin.from("parametres_plateforme").update({ essai_jours: 30 }).eq("id", true).throwOnError();
+    await admin.from("parametres_plateforme").update({ essai_jours: PARAMETRES_TEST.essai_jours }).eq("id", true).throwOnError();
 
     const abo = await abonnement(salon!.id);
     const jours = (new Date(abo.essai_fin!).getTime() - Date.now()) / JOUR;

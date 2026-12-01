@@ -56,7 +56,7 @@ async function ListeSalons() {
   const salons = data ?? [];
   const lienAdmin =
     utilisateur.role === "super_admin" ? (
-      <Link href="/admin" className="self-start text-sm font-semibold text-marque hover:underline">
+      <Link href="/admin" className="self-start text-sm font-semibold text-accent hover:underline">
         {t.admin.titre} →
       </Link>
     ) : null;
@@ -91,7 +91,7 @@ async function ListeSalons() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h2 className="text-lg font-semibold">{s.nom}</h2>
                 {abo && (
-                  <span className="rounded-full bg-marque/10 px-3 py-1 text-xs font-semibold text-marque">
+                  <span className="rounded-full bg-marque/10 px-3 py-1 text-xs font-semibold text-accent">
                     {t.abonnement[abo.statut]}
                   </span>
                 )}

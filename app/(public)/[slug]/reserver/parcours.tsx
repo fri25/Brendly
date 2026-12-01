@@ -29,16 +29,21 @@ function Etape({
   children?: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-bordure bg-surface p-4" aria-current={ouverte ? "step" : undefined}>
+    <section
+      className={`flex flex-col gap-3 rounded-2xl border bg-surface p-4 ${ouverte ? "border-marque/40 shadow-sm" : "border-bordure"}`}
+      aria-current={ouverte ? "step" : undefined}
+    >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <span className={`flex size-7 items-center justify-center rounded-full text-sm ${ouverte ? "bg-marque text-white" : "bg-bordure/60"}`}>
+        <h2 className="flex items-center gap-2.5 font-display text-lg">
+          <span
+            className={`flex size-7 items-center justify-center rounded-full font-sans text-sm font-semibold ${ouverte ? "bg-marque text-white" : "bg-sable text-attenue"}`}
+          >
             {numero}
           </span>
           {titre}
         </h2>
         {!ouverte && resume && onModifier && (
-          <button type="button" onClick={onModifier} className="text-sm font-semibold text-marque hover:underline">
+          <button type="button" onClick={onModifier} className="text-sm font-semibold text-accent hover:underline">
             {tp.modifier}
           </button>
         )}
@@ -222,7 +227,7 @@ export function ParcoursReservation({
           titre={tp.etapeCreneau}
           ouverte={etape === 3}
           onModifier={() => setEtape(3)}
-          resume={creneau && heure(creneau.debut)}
+          resume={creneau && <span className="first-letter:uppercase">{heure(creneau.debut)}</span>}
         >
           <ChoixCreneau
             slug={salon.slug}
@@ -244,12 +249,16 @@ export function ParcoursReservation({
 
       {etape === 4 && creneau && (
         <Etape numero={4} titre={tp.etapeCoordonnees} ouverte>
-          <p className="rounded-xl bg-fond px-4 py-3 text-sm">
-            <span className="font-medium">{modele ? modele.titre : service?.nom}</span>
-            <br />
-            {heure(creneau.debut)}
-            {coiffeurId && ` ${tp.avec} ${nomCoiffeur(coiffeurId)}`}
-          </p>
+          <div className="flex flex-col gap-1 rounded-xl bg-sable px-4 py-3 text-sm">
+            <span className="flex justify-between gap-3">
+              <span className="font-display text-base">{modele ? modele.titre : service?.nom}</span>
+              <span className="shrink-0 font-semibold">{formaterPrix(prix, salon.devise)}</span>
+            </span>
+            <span className="first-letter:uppercase">
+              {heure(creneau.debut)}
+              {coiffeurId && ` ${tp.avec} ${nomCoiffeur(coiffeurId)}`}
+            </span>
+          </div>
           <form onSubmit={envoyer} className="flex flex-col gap-4" noValidate>
             {message && <Alerte type="erreur">{message}</Alerte>}
             <Champ label={tp.nom} name="nom" autoComplete="name" required erreur={erreurs.nom} />
@@ -266,7 +275,9 @@ export function ParcoursReservation({
             <Champ label={tp.email} name="email" type="email" inputMode="email" autoComplete="email" erreur={erreurs.email} />
             {/* Consentement actif : jamais pré-coché. */}
             <CaseACocher label={tp.consentement} name="consentement" />
-            <Bouton type="submit" disabled={envoi}>
+            {/* Règle d'annulation connue AVANT de confirmer. */}
+            <p className="text-sm text-attenue">{t.rdvClient.delai(salon.delai_annulation_h)}</p>
+            <Bouton type="submit" disabled={envoi} className="rounded-full">
               {envoi ? t.commun.enCours : tp.confirmer}
             </Bouton>
           </form>

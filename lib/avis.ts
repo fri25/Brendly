@@ -17,6 +17,8 @@ export type ContexteAvis = {
   salon: string;
   slug: string;
   fuseau: string;
+  couleur: string;
+  logo_url: string | null;
   service: string;
   debut: string;
   etat: EtatAvis;
@@ -26,13 +28,13 @@ export async function contexteAvis(admin: SupabaseClient, slug: string, token: s
   if (!UUID_REGEX.test(token)) return null;
   const { data } = await admin
     .from("rendez_vous")
-    .select("id, salon_id, debut, statut, services(nom), salons!inner(nom, slug, fuseau_horaire), avis(id)")
+    .select("id, salon_id, debut, statut, services(nom), salons!inner(nom, slug, fuseau_horaire, couleur, logo_url), avis(id)")
     .eq("token_public", token)
     .eq("salons.slug", slug)
     .maybeSingle();
   if (!data) return null;
 
-  const salon = data.salons as unknown as { nom: string; slug: string; fuseau_horaire: string };
+  const salon = data.salons as unknown as { nom: string; slug: string; fuseau_horaire: string; couleur: string; logo_url: string | null };
   const avis = data.avis as unknown as { id: string } | { id: string }[] | null;
   const dejaDonne = Array.isArray(avis) ? avis.length > 0 : Boolean(avis);
   return {
@@ -41,6 +43,8 @@ export async function contexteAvis(admin: SupabaseClient, slug: string, token: s
     salon: salon.nom,
     slug: salon.slug,
     fuseau: salon.fuseau_horaire,
+    couleur: salon.couleur,
+    logo_url: salon.logo_url,
     service: (data.services as unknown as { nom: string } | null)?.nom ?? "",
     debut: data.debut,
     etat: dejaDonne ? "deja_donne" : data.statut === "termine" ? "possible" : "non_termine",

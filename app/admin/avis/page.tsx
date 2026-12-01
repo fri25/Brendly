@@ -44,11 +44,11 @@ export default async function PageAdminAvis() {
             <li key={a.id}>
               <Carte className="flex flex-col gap-2 p-4 sm:p-5">
                 {a.salons && (
-                  <Link href={`/admin/salons/${a.salons.id}`} className="font-semibold hover:text-marque">
+                  <Link href={`/admin/salons/${a.salons.id}`} className="font-semibold hover:text-accent">
                     {a.salons.nom}
                   </Link>
                 )}
-                <span className="text-lg text-marque" role="img" aria-label={`${a.note} sur 5`}>
+                <span className="text-lg text-accent" role="img" aria-label={`${a.note} sur 5`}>
                   {"★".repeat(a.note)}
                   <span className="text-bordure">{"★".repeat(5 - a.note)}</span>
                 </span>

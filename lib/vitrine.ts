@@ -29,6 +29,12 @@ export type VitrineSalon = {
   devise: string;
   delai_max_reservation_j: number;
   confirmation_auto: boolean;
+  delai_annulation_h: number;
+  logo_url: string | null;
+  couverture_url: string | null;
+  couleur: string;
+  whatsapp: string | null;
+  ordre_categories: string[];
 };
 
 export type VitrineService = {
@@ -68,6 +74,8 @@ export type Vitrine = {
   coiffeursParService: Record<string, string[]>;
   modeles: VitrineModele[];
   horaires: Plage[];
+  /** Fermetures exceptionnelles (dates seulement, sans motif) pour « ouvert maintenant ». */
+  fermetures: { date_debut: string; date_fin: string }[];
   avis: VitrineAvis;
 };
 
@@ -80,7 +88,7 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
   const { data: brut } = await admin
     .from("salons")
     .select(
-      "id, nom, slug, description, adresse, ville, telephone, fuseau_horaire, devise, delai_max_reservation_j, confirmation_auto, actif, abonnements(statut)",
+      "id, nom, slug, description, adresse, ville, telephone, fuseau_horaire, devise, delai_max_reservation_j, confirmation_auto, delai_annulation_h, logo_url, couverture_url, couleur, whatsapp, ordre_categories, actif, abonnements(statut)",
     )
     .eq("slug", slug)
     .maybeSingle();
@@ -93,7 +101,7 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
   delete salon.abonnements;
   cacheTag(`salon:${salon.id}`);
 
-  const [services, coiffeurs, liens, modeles, horaires, avis] = await Promise.all([
+  const [services, coiffeurs, liens, modeles, horaires, avis, fermetures] = await Promise.all([
     admin
       .from("services")
       .select("id, nom, categorie, description, duree_min, prix")
@@ -122,6 +130,12 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
       .eq("masque", false)
       .order("created_at", { ascending: false })
       .limit(1000),
+    admin
+      .from("fermetures_salon")
+      .select("date_debut, date_fin")
+      .eq("salon_id", salon.id)
+      .order("date_fin", { ascending: false })
+      .limit(50),
   ]);
 
   const notes = (avis.data ?? []).map((a) => a.note as number);
@@ -149,6 +163,7 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
       debut: normaliserHeure(h.heure_debut),
       fin: normaliserHeure(h.heure_fin),
     })),
+    fermetures: (fermetures.data ?? []) as { date_debut: string; date_fin: string }[],
     avis: {
       moyenne: notes.length ? notes.reduce((a, b) => a + b, 0) / notes.length : null,
       nombre: notes.length,
@@ -158,4 +173,26 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
         .map((a) => ({ note: a.note as number, commentaire: a.commentaire as string, created_at: a.created_at as string })),
     },
   };
+}
+
+/**
+ * Regroupe des prestations par catégorie, dans l'ordre choisi par le salon ;
+ * les catégories non classées suivent par ordre alphabétique, « Autres » en dernier.
+ */
+export function grouperParCategorie<T extends { categorie: string | null }>(
+  services: T[],
+  ordre: string[],
+  sansCategorie: string,
+): [string, T[]][] {
+  const groupes = new Map<string, T[]>();
+  for (const s of services) {
+    const cat = s.categorie ?? sansCategorie;
+    groupes.set(cat, [...(groupes.get(cat) ?? []), s]);
+  }
+  const rang = (cat: string) => {
+    if (cat === sansCategorie) return Number.MAX_SAFE_INTEGER;
+    const i = ordre.indexOf(cat);
+    return i === -1 ? ordre.length : i;
+  };
+  return [...groupes].sort(([a], [b]) => rang(a) - rang(b) || a.localeCompare(b, "fr"));
 }

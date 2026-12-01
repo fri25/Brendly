@@ -1,45 +1,75 @@
 @import "tailwindcss";
 
+/* Tons éditoriaux : ivoire, sable, encre. La couleur « marque » est celle de
+   Brendly dans le dashboard ; sur les pages publiques d'un salon, .cadre-salon
+   la remplace par la couleur choisie par le salon (lib/couleurs.ts). */
 :root {
-  --fond: #faf7f5;
+  --fond: #faf7f2;
   --surface: #ffffff;
-  --texte: #1f1a17;
-  --attenue: #6b625c;
-  --bordure: #e7dfd9;
-  --marque: #b4235a;
-  --marque-fonce: #8f1a47;
+  --sable: #f1ebe2;
+  --texte: #1a1714;
+  --attenue: #6b6259;
+  --bordure: #e6dfd5;
+  --marque: #a61e4d;
+  --marque-fonce: #861a3f;
+  --marque-texte: #a61e4d;
   --erreur: #b42318;
   --succes: #067647;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fond: #161210;
-    --surface: #211b18;
-    --texte: #f3eeea;
-    --attenue: #b3a8a0;
-    --bordure: #3a312c;
-    --marque: #e0517f;
-    --marque-fonce: #c63f6b;
+    --fond: #12100e;
+    --surface: #1c1916;
+    --sable: #24201c;
+    --texte: #f2ede6;
+    --attenue: #a89f94;
+    --bordure: #2e2924;
+    --marque: #c92a60;
+    --marque-fonce: #a61e4d;
+    --marque-texte: #f27aa0;
     --erreur: #f97066;
     --succes: #47cd89;
+  }
+}
+
+/* Pages publiques d'un salon : couleur du salon (variables posées par <CadreSalon>). */
+.cadre-salon {
+  --marque: var(--salon-clair);
+  --marque-fonce: var(--salon-fonce);
+  --marque-texte: var(--salon-clair);
+}
+@media (prefers-color-scheme: dark) {
+  .cadre-salon {
+    --marque: var(--salon-sombre);
+    --marque-fonce: var(--salon-clair);
+    --marque-texte: var(--salon-texte-sombre);
   }
 }
 
 @theme inline {
   --color-fond: var(--fond);
   --color-surface: var(--surface);
+  --color-sable: var(--sable);
   --color-texte: var(--texte);
   --color-attenue: var(--attenue);
   --color-bordure: var(--bordure);
   --color-marque: var(--marque);
   --color-marque-fonce: var(--marque-fonce);
+  /* Texte coloré : lisible sur fond clair comme sombre (≥ 4,5:1). */
+  --color-accent: var(--marque-texte);
   --color-erreur: var(--erreur);
   --color-succes: var(--succes);
   --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
 }
 
 body {
   background: var(--fond);
   color: var(--texte);
+}
+
+/* Liste repliable des prestations : pas de triangle natif. */
+summary::-webkit-details-marker {
+  display: none;
 }

@@ -61,7 +61,7 @@ function Avatar({ nom, photo }: { nom: string; photo: string | null }) {
     return <img src={url} alt="" loading="lazy" className="size-12 shrink-0 rounded-full object-cover" />;
   }
   return (
-    <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-marque/10 font-semibold text-marque">
+    <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-marque/10 font-semibold text-accent">
       {nom.slice(0, 1).toUpperCase()}
     </span>
   );

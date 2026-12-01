@@ -454,7 +454,17 @@ export type RdvClient = {
   service: string;
   coiffeur: string;
   client: string;
-  salon: { nom: string; slug: string; fuseau_horaire: string; telephone: string | null; adresse: string | null; ville: string | null };
+  salon: {
+    nom: string;
+    slug: string;
+    fuseau_horaire: string;
+    telephone: string | null;
+    whatsapp: string | null;
+    adresse: string | null;
+    ville: string | null;
+    couleur: string;
+    logo_url: string | null;
+  };
   modifiable: boolean;
   delaiAnnulationH: number;
   delaiMaxJ: number;
@@ -480,7 +490,7 @@ export async function rdvParToken(
   const { data } = await admin
     .from("rendez_vous")
     .select(
-      "debut, fin, statut, services(nom), coiffeurs(nom), clients(nom), salons!inner(nom, slug, fuseau_horaire, telephone, adresse, ville, delai_annulation_h, delai_max_reservation_j)",
+      "debut, fin, statut, services(nom), coiffeurs(nom), clients(nom), salons!inner(nom, slug, fuseau_horaire, telephone, whatsapp, adresse, ville, couleur, logo_url, delai_annulation_h, delai_max_reservation_j)",
     )
     .eq("token_public", token)
     .eq("salons.slug", slug)

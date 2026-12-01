@@ -160,7 +160,7 @@ export function Carte({ children, className = "" }: { children: ReactNode; class
 }
 
 export function Badge({ children, ton = "neutre" }: { children: ReactNode; ton?: "neutre" | "marque" }) {
-  const styles = ton === "marque" ? "bg-marque/10 text-marque" : "bg-bordure/60 text-attenue";
+  const styles = ton === "marque" ? "bg-marque/10 text-accent" : "bg-bordure/60 text-attenue";
   return <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles}`}>{children}</span>;
 }
 

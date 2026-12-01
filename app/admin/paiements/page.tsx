@@ -37,7 +37,7 @@ export default async function PageAdminPaiements() {
               <li key={p.id}>
                 <Carte className="flex flex-col gap-1 p-4 sm:p-5">
                   {salon && (
-                    <Link href={`/admin/salons/${salon.id}`} className="font-semibold hover:text-marque">
+                    <Link href={`/admin/salons/${salon.id}`} className="font-semibold hover:text-accent">
                       {salon.nom} →
                     </Link>
                   )}

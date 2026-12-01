@@ -43,7 +43,7 @@ export default async function PageAvisSalon({ params }: { params: Promise<{ salo
         <>
           {moyenne !== null && (
             <p className="text-lg font-semibold">
-              <span className="text-marque">★</span> {t.avis.moyenne(moyenne, visibles.length)}
+              <span className="text-accent">★</span> {t.avis.moyenne(moyenne, visibles.length)}
             </p>
           )}
           <ul className="flex flex-col gap-3">
@@ -51,7 +51,7 @@ export default async function PageAvisSalon({ params }: { params: Promise<{ salo
               <li key={a.id}>
                 <Carte className={`flex flex-col gap-2 p-4 sm:p-5 ${a.masque ? "opacity-60" : ""}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-lg text-marque" role="img" aria-label={`${a.note} sur 5`}>
+                    <span className="text-lg text-accent" role="img" aria-label={`${a.note} sur 5`}>
                       {"★".repeat(a.note)}
                       <span className="text-bordure">{"★".repeat(5 - a.note)}</span>
                     </span>

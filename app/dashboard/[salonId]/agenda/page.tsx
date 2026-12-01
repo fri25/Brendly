@@ -256,7 +256,7 @@ export default async function PageAgenda({ params, searchParams }: Props) {
               <li key={j}>
                 <Carte className="flex flex-col gap-2 p-4 sm:p-4">
                   <Link href={lien({ vue: "jour", date: j })} className="flex items-center justify-between gap-2 hover:underline">
-                    <span className={`font-semibold capitalize ${j === aujourdhui ? "text-marque" : ""}`}>
+                    <span className={`font-semibold capitalize ${j === aujourdhui ? "text-accent" : ""}`}>
                       {format(parseISO(j), "EEEE d MMM", { locale: fr })}
                     </span>
                     <span className="text-sm text-attenue">
@@ -267,7 +267,7 @@ export default async function PageAgenda({ params, searchParams }: Props) {
                     <ul className="flex flex-col divide-y divide-bordure text-sm">
                       {duJour.map((r) => (
                         <li key={r.id}>
-                          <Link href={`${base}/${r.id}`} className="flex gap-3 py-2 hover:text-marque">
+                          <Link href={`${base}/${r.id}`} className="flex gap-3 py-2 hover:text-accent">
                             <span className="w-12 shrink-0 font-semibold">{heure(r.debut)}</span>
                             <span className="min-w-0 truncate">
                               {r.clients?.nom} · {r.services?.nom}

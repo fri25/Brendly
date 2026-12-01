@@ -85,7 +85,7 @@ export default async function PageAdminSalon({ params }: { params: Promise<{ sal
         </p>
         <p className="text-sm">
           {ta.proprietaire} : {salon.profiles?.nom}
-          {compte?.user?.email && <> · <a className="text-marque hover:underline" href={`mailto:${compte.user.email}`}>{compte.user.email}</a></>}
+          {compte?.user?.email && <> · <a className="text-accent hover:underline" href={`mailto:${compte.user.email}`}>{compte.user.email}</a></>}
           {salon.profiles?.telephone && ` · ${salon.profiles.telephone}`}
         </p>
         {abo && (
@@ -94,7 +94,7 @@ export default async function PageAdminSalon({ params }: { params: Promise<{ sal
             {abo.statut === "en_retard" && ` · suspension le ${date(dateSuspension(abo, parametres.grace_jours))}`}
           </p>
         )}
-        <Link href={`/${salon.slug}`} className="self-start text-sm font-semibold text-marque hover:underline">
+        <Link href={`/${salon.slug}`} className="self-start text-sm font-semibold text-accent hover:underline">
           {ta.voirPagePublique} →
         </Link>
       </Carte>

@@ -17,7 +17,7 @@ export default function PageConnexion() {
       </Suspense>
       <p className="text-center text-sm text-attenue">
         {t.auth.pasEncoreInscrit}{" "}
-        <Link href="/inscription" className="font-semibold text-marque underline-offset-4 hover:underline">
+        <Link href="/inscription" className="font-semibold text-accent underline-offset-4 hover:underline">
           {t.auth.lienInscription}
         </Link>
       </p>

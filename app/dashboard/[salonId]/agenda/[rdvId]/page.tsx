@@ -78,7 +78,7 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
         <div className="flex flex-col gap-0.5 rounded-xl bg-fond px-4 py-3">
           <span className="font-medium">{rdv.clients?.nom}</span>
           {rdv.clients?.telephone && (
-            <a href={`tel:${rdv.clients.telephone}`} className="text-sm font-semibold text-marque hover:underline">
+            <a href={`tel:${rdv.clients.telephone}`} className="text-sm font-semibold text-accent hover:underline">
               {rdv.clients.telephone}
             </a>
           )}

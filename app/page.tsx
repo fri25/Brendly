@@ -4,7 +4,7 @@ import { t } from "@/lib/textes";
 export default function Accueil() {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-8 px-4 py-12">
-      <p className="text-lg font-bold text-marque">{t.app.nom}</p>
+      <p className="text-lg font-bold text-accent">{t.app.nom}</p>
       <h1 className="text-3xl font-bold leading-tight sm:text-4xl">{t.accueil.titre}</h1>
       <p className="text-lg text-attenue">{t.accueil.description}</p>
       <div className="flex flex-col gap-3 sm:flex-row">

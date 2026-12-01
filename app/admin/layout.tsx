@@ -15,7 +15,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="flex min-h-full flex-1 flex-col">
       <header className="sticky top-0 z-10 border-b border-bordure bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between px-4">
-          <Link href="/admin" className="text-lg font-bold text-marque">
+          <Link href="/admin" className="text-lg font-bold text-accent">
             {t.app.nom} · {t.admin.titre}
           </Link>
           <form action={deconnecter}>

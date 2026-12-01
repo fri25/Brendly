@@ -100,7 +100,7 @@ export function TeleversementPhotos({
       {peutAjouter && (
         <label
           htmlFor={idInput}
-          className={`inline-flex h-12 cursor-pointer items-center justify-center rounded-xl border border-dashed border-bordure bg-surface px-4 text-sm font-semibold text-marque hover:bg-fond ${envoi ? "pointer-events-none opacity-60" : ""}`}
+          className={`inline-flex h-12 cursor-pointer items-center justify-center rounded-xl border border-dashed border-bordure bg-surface px-4 text-sm font-semibold text-accent hover:bg-fond ${envoi ? "pointer-events-none opacity-60" : ""}`}
         >
           {envoi ? t.photos.envoi : max === 1 && chemins.length ? t.photos.changer : `+ ${t.photos.ajouter}`}
           <input

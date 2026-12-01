@@ -103,7 +103,7 @@ export function EditeurHoraires({
               <button
                 type="button"
                 onClick={() => ajouter(valeur)}
-                className="self-start rounded-lg py-1 text-sm font-semibold text-marque hover:underline"
+                className="self-start rounded-lg py-1 text-sm font-semibold text-accent hover:underline"
               >
                 + {t.horaires.ajouterPlage}
               </button>
