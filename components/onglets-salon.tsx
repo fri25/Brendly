@@ -11,6 +11,8 @@ const ONGLETS = [
   { segment: "modeles", libelle: t.nav.modeles },
   { segment: "horaires", libelle: t.nav.horaires },
   { segment: "agenda", libelle: t.nav.agenda },
+  { segment: "reservations", libelle: t.nav.reservations },
+  { segment: "clients", libelle: t.nav.clients },
   { segment: "avis", libelle: t.nav.avis },
   { segment: "notifications", libelle: t.nav.notifications },
   { segment: "abonnement", libelle: t.nav.abonnement },

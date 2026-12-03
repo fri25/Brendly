@@ -50,7 +50,7 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
       ? Promise.resolve({ data: [] as LigneJournal[] })
       : supabase
           .from("notifications")
-          .select("id, type, destinataire, statut, contenu, erreur, created_at")
+          .select("id, canal, type, destinataire, statut, contenu, erreur, created_at")
           .eq("salon_id", salon.id)
           .eq("rendez_vous_id", rdvId)
           .order("created_at", { ascending: false })

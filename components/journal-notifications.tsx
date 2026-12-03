@@ -5,6 +5,7 @@ import { t } from "@/lib/textes";
 
 export type LigneJournal = {
   id: string;
+  canal: keyof typeof t.notifications.canaux;
   type: keyof typeof t.notifications.types;
   destinataire: keyof typeof t.notifications.destinataires;
   statut: keyof typeof t.notifications.statuts;
@@ -28,6 +29,7 @@ export function JournalNotifications({ lignes, fuseau }: { lignes: LigneJournal[
               <span className="text-attenue">→ {tn.destinataires[n.destinataire]}</span>
             </span>
             <span className="flex items-center gap-2">
+              <Badge>{tn.canaux[n.canal]}</Badge>
               <Badge ton={n.statut === "echec" ? "marque" : "neutre"}>{tn.statuts[n.statut]}</Badge>
               <span className="text-xs text-attenue">
                 {formatInTimeZone(n.created_at, fuseau, "d MMM HH:mm", { locale: fr })}

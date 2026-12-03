@@ -6,6 +6,7 @@ import { OngletsSalon } from "@/components/onglets-salon";
 import { Squelette } from "@/components/ui";
 import { dateSuspension, joursRestants, type EtatAbonnement } from "@/lib/abonnement";
 import { lireParametres } from "@/lib/abonnement-serveur";
+import { blocageReservation, type Blocage } from "@/lib/preparation";
 import { exigerAccesSalon, exigerSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
 
@@ -39,10 +40,12 @@ async function EnTeteSalon({ params }: { params: Props["params"] }) {
           .eq("salon_id", salon.id)
           .maybeSingle<EtatAbonnement>()
       : { data: null };
+  const blocage = role === "proprietaire" ? await lireBlocage(supabase, salon.id) : null;
 
   return (
     <div className="flex flex-col gap-3">
       {abonnement && <BandeauAbonnement salonId={salon.id} fuseau={salon.fuseau_horaire} abonnement={abonnement} />}
+      {blocage && <BandeauPreparation salonId={salon.id} blocage={blocage} />}
       <div className="flex flex-col gap-0.5">
         <Link href="/dashboard" className="text-sm text-attenue hover:text-texte">
           ← {t.nav.mesSalons}
@@ -52,6 +55,52 @@ async function EnTeteSalon({ params }: { params: Props["params"] }) {
       </div>
       <OngletsSalon salonId={salon.id} role={role} />
     </div>
+  );
+}
+
+type Supabase = Awaited<ReturnType<typeof exigerAccesSalon>>["supabase"];
+
+/** Ce qui empêche les clients de réserver (null si le salon est réservable). */
+async function lireBlocage(supabase: Supabase, salonId: string): Promise<Blocage | null> {
+  const [{ data: services }, { data: coiffeurs }] = await Promise.all([
+    supabase.from("services").select("id").eq("salon_id", salonId).eq("actif", true),
+    supabase
+      .from("coiffeurs")
+      .select("actif, coiffeurs_services(service_id), horaires_coiffeurs(jour_semaine)")
+      .eq("salon_id", salonId)
+      .returns<{ actif: boolean; coiffeurs_services: { service_id: string }[]; horaires_coiffeurs: unknown[] }[]>(),
+  ]);
+  return blocageReservation({
+    servicesActifs: (services ?? []).map((s) => s.id as string),
+    coiffeurs: (coiffeurs ?? []).map((c) => ({
+      actif: c.actif,
+      services: c.coiffeurs_services.map((l) => l.service_id),
+      nbPlages: c.horaires_coiffeurs.length,
+    })),
+  });
+}
+
+const LIEN_BLOCAGE: Record<Blocage, string> = {
+  service: "services/nouveau",
+  coiffeur: "equipe/nouveau",
+  liaison: "equipe",
+  horaires: "equipe",
+};
+
+function BandeauPreparation({ salonId, blocage }: { salonId: string; blocage: Blocage }) {
+  const tp = t.preparation;
+  return (
+    <Link
+      href={`/dashboard/${salonId}/${LIEN_BLOCAGE[blocage]}`}
+      role="status"
+      className="flex flex-col gap-1 rounded-xl border border-marque/30 bg-marque/10 px-4 py-3 text-sm text-accent sm:flex-row sm:items-center sm:justify-between"
+    >
+      <span className="flex flex-col">
+        <span className="font-semibold">{tp.titre}</span>
+        <span>{tp[blocage].raison}</span>
+      </span>
+      <span className="shrink-0 font-semibold underline-offset-4 hover:underline">{tp[blocage].action} →</span>
+    </Link>
   );
 }
 

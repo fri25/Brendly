@@ -90,6 +90,9 @@ export default async function PageSalonPublic({ params }: Props) {
               telephone={salon.telephone}
               itineraire={itineraire}
             />
+            {reservables.length === 0 && (
+              <p className="rounded-2xl border border-bordure bg-surface px-4 py-3 text-sm text-attenue">{tv.pasDeReservation}</p>
+            )}
             {salon.description && <p className="text-lg leading-relaxed text-texte/85">{salon.description}</p>}
           </div>
 

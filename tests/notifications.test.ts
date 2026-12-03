@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { autoriserCron, envoyerDemandesAvis, envoyerRappels, executerTachesPlanifiees } from "@/lib/cron";
 import { deposerAvis } from "@/lib/avis";
 import { notifierRdv, relancerEchecs } from "@/lib/notifications";
+import type { Email, FournisseurEmail } from "@/lib/email";
 import type { FournisseurSms } from "@/lib/sms";
 import { admin, anonyme, creerProprietaire, nettoyer, type Proprietaire } from "./aide-supabase";
 
@@ -45,8 +46,8 @@ async function rdv(debutH: number, statut = "confirme", creeH = -48, dureeH = 1)
       statut,
       created_at: decale(creeH),
     })
-    .select("id, token_public").single().throwOnError();
-  return data as { id: string; token_public: string };
+    .select("id, token_public, code_court").single().throwOnError();
+  return data as { id: string; token_public: string; code_court: string };
 }
 
 beforeAll(async () => {
@@ -61,6 +62,77 @@ afterAll(async () => {
 
 beforeEach(() => {
   envois = [];
+});
+
+describe("liens courts", () => {
+  it("chaque rendez-vous a son code, non modifiable par le salon", async () => {
+    const [a, b] = [await rdv(5000), await rdv(5010)];
+    expect(a.code_court).toMatch(/^[a-z2-9]{12}$/);
+    expect(a.code_court).not.toBe(b.code_court);
+    const { error } = await A.db.from("rendez_vous").update({ code_court: "aaaaaaaaaaaa" }).eq("id", a.id);
+    expect(error?.code).toBe("42501");
+  });
+
+  it("un anonyme ne peut pas lire les codes", async () => {
+    expect((await anonyme.from("rendez_vous").select("code_court")).data ?? []).toEqual([]);
+  });
+});
+
+describe("emails", () => {
+  let emails: Email[] = [];
+  const fauxEmail: FournisseurEmail = {
+    nom: "test",
+    async envoyer(e) {
+      emails.push(e);
+      return { ok: true, id: "email-test" };
+    },
+  };
+  const emailEnPanne: FournisseurEmail = {
+    nom: "panne",
+    envoyer: async () => {
+      throw new Error("Gmail indisponible");
+    },
+  };
+  beforeEach(() => {
+    emails = [];
+  });
+  async function rdvAvecEmail(heure: number, consentement: boolean) {
+    const r = await rdv(heure);
+    const { data } = await admin.from("rendez_vous").select("client_id").eq("id", r.id).single().throwOnError();
+    await admin
+      .from("clients")
+      .update({ email: "fatou@test.brendly.local", consentement_sms: consentement })
+      .eq("id", data!.client_id)
+      .throwOnError();
+    return r;
+  }
+
+  it("part sans consentement SMS, une seule fois", async () => {
+    const r = await rdvAvecEmail(6000, false);
+    expect(await notifierRdv(admin, r.id, "client", "confirmation", fauxSms, fauxEmail)).toBe("envoye");
+    await notifierRdv(admin, r.id, "client", "confirmation", fauxSms, fauxEmail);
+    expect(envois).toHaveLength(0);
+    expect(emails).toHaveLength(1);
+    expect(emails[0].destinataire).toBe("fatou@test.brendly.local");
+    expect(emails[0].texte).toContain(`/r/${r.code_court}`);
+  });
+
+  it("le salon est prévenu à l'adresse du propriétaire", async () => {
+    const r = await rdv(6010);
+    await notifierRdv(admin, r.id, "salon", "nouvelle_reservation", fauxSms, fauxEmail);
+    expect(emails[0].destinataire).toContain("@test.brendly.local");
+  });
+
+  it("une panne ne bloque pas le SMS, puis l'email est retenté", async () => {
+    const r = await rdvAvecEmail(6020, true);
+    await notifierRdv(admin, r.id, "client", "confirmation", fauxSms, emailEnPanne);
+    expect(envois).toHaveLength(1);
+    const lire = () =>
+      admin.from("notifications").select("statut, tentatives").eq("rendez_vous_id", r.id).eq("canal", "email").single();
+    expect((await lire()).data).toEqual({ statut: "echec", tentatives: 1 });
+    await relancerEchecs(admin, new Date(), fauxSms, fauxEmail);
+    expect((await lire()).data).toEqual({ statut: "envoye", tentatives: 2 });
+  });
 });
 
 describe("notifierRdv", () => {
@@ -81,13 +153,14 @@ describe("notifierRdv", () => {
     expect(resultats.sort()).toEqual(["deja_fait", "envoye"]);
     expect(await notifierRdv(admin, r.id, "client", "confirmation", fauxSms)).toBe("deja_fait");
     expect(envois).toHaveLength(1);
-    expect(envois[0].texte).toContain(`/${A.slug}/rdv/${r.token_public}`);
+    expect(envois[0].texte).toContain(`/r/${r.code_court}`);
   });
 
   it("le lien de demande d'avis mène à la page d'avis", async () => {
     const r = await rdv(-5, "termine");
     await notifierRdv(admin, r.id, "client", "avis", fauxSms);
-    expect(envois[0].texte).toContain(`/${A.slug}/avis/${r.token_public}`);
+    expect(envois[0].texte).toContain(`/a/${r.code_court}`);
+    expect(envois[0].texte).not.toContain(r.token_public);
   });
 
   it("prévient le salon sur son numéro, sauf si les SMS au salon sont désactivés", async () => {

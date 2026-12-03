@@ -26,6 +26,13 @@ export const SLUGS_RESERVES = new Set([
   "app",
   "static",
   "public",
+  // Ajoutés par 0009_liens_courts.sql (/r et /a sont trop courts pour être des slugs)
+  "invitation",
+  "icones",
+  "hors-ligne",
+  "lien-invalide",
+  // Ajouté par 0011
+  "mot-de-passe",
 ]);
 
 export const SLUG_LONGUEUR_MIN = 3;

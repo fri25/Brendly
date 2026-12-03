@@ -25,6 +25,7 @@ export function ChoixCreneau({
   onChoisir,
   onChangerDate,
   version = 0,
+  dateInitiale = null,
 }: {
   slug: string;
   fuseau: string;
@@ -39,11 +40,13 @@ export function ChoixCreneau({
   onChangerDate?: () => void;
   /** Incrémenter pour forcer un nouveau chargement (créneau pris entre-temps). */
   version?: number;
+  /** Jour affiché à l'ouverture (ex. celui déjà choisi), sinon aujourd'hui. */
+  dateInitiale?: string | null;
 }) {
   const jours = Array.from({ length: Math.min(joursMax, JOURS_AFFICHES_MAX) + 1 }, (_, i) =>
     format(addDays(parseISO(aujourdhui), i), "yyyy-MM-dd"),
   );
-  const [date, setDate] = useState(jours[0]);
+  const [date, setDate] = useState(dateInitiale && jours.includes(dateInitiale) ? dateInitiale : jours[0]);
 
   const parametres = new URLSearchParams({ slug, date, ...requete }).toString();
   const cle = `${parametres}#${version}`;

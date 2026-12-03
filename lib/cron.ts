@@ -98,5 +98,10 @@ export async function executerTachesPlanifiees(admin: SupabaseClient, maintenant
     .delete({ count: "exact" })
     .lt("created_at", new Date(maintenant.getTime() - CONSERVATION_TENTATIVES_J * 24 * HEURE).toISOString());
 
+  await admin
+    .from("demandes_mot_de_passe")
+    .delete()
+    .lt("created_at", new Date(maintenant.getTime() - CONSERVATION_TENTATIVES_J * 24 * HEURE).toISOString());
+
   return { rappels, avis, relances, tentativesPurgees: purges ?? 0 };
 }

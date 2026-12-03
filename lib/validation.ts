@@ -316,6 +316,43 @@ export const schemaProfilSalon = z.object({
 });
 
 // =============================================================================
+// Réglages de réservation (F5.5, F5.7, R2)
+// =============================================================================
+
+const entier = (min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    // Un champ vide ne doit pas devenir 0.
+    .regex(/^\d{1,4}$/, v.nombreEntre(min, max))
+    .transform(Number)
+    .pipe(z.number().min(min, v.nombreEntre(min, max)).max(max, v.nombreEntre(min, max)));
+
+export const schemaReglagesReservation = z
+  .object({
+    confirmationAuto: z.boolean(),
+    delaiMinH: entier(0, 168),
+    delaiMaxJ: entier(1, 365),
+    delaiAnnulationH: entier(0, 168),
+  })
+  // Sinon aucun créneau ne serait jamais proposé.
+  .refine((d) => d.delaiMinH < d.delaiMaxJ * 24, { message: v.delaiMinTropLong, path: ["delaiMinH"] });
+
+// =============================================================================
+// Mot de passe oublié
+// =============================================================================
+
+export const schemaMotDePasseOublie = schemaConnexion.pick({ email: true });
+
+export const schemaNouveauMotDePasse = z
+  .object({
+    jeton: z.string().min(1).max(200),
+    motDePasse: schemaInscription.shape.motDePasse,
+    confirmation: z.string(),
+  })
+  .refine((d) => d.motDePasse === d.confirmation, { message: v.motsDePasseDifferents, path: ["confirmation"] });
+
+// =============================================================================
 // Utilitaires
 // =============================================================================
 

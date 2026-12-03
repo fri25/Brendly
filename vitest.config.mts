@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     // Charge .env, .env.local, .env.test, .env.test.local
-    env: loadEnv(mode, process.cwd(), ""),
+    // Gmail neutralisé : les tests n'envoient jamais de vrai email.
+    env: { ...loadEnv(mode, process.cwd(), ""), GMAIL_USER: "", GMAIL_APP_PASSWORD: "" },
     include: ["tests/**/*.test.ts"],
     // Une seule base locale partagée, et des traitements globaux (cron des
     // abonnements, paramètres de la plateforme) : fichiers exécutés l'un après l'autre.

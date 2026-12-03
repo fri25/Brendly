@@ -16,7 +16,7 @@ export default async function PageNotifications({ params }: { params: Promise<{ 
     supabase.from("salons").select("telephone, delai_rappel_h, notifier_salon_sms").eq("id", salon.id).single(),
     supabase
       .from("notifications")
-      .select("id, type, destinataire, statut, contenu, erreur, created_at")
+      .select("id, canal, type, destinataire, statut, contenu, erreur, created_at")
       .eq("salon_id", salon.id)
       .order("created_at", { ascending: false })
       .limit(100)

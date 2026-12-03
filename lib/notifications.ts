@@ -1,11 +1,13 @@
 import "server-only";
 
 /**
- * Notifications SMS liées à un rendez-vous (M7), avec journal (F7.5).
+ * Notifications (SMS et email) liées à un rendez-vous (M7), avec journal (F7.5).
  *
  * Règles :
  *   - jamais de SMS à un client sans consentement (cahier §6) → statut « ignore »
  *   - SMS au salon seulement si activé et si le salon a un numéro
+ *   - email en complément : au client s'il a donné son adresse, au salon à
+ *     l'adresse du compte propriétaire ; rien si Gmail n'est pas configuré
  *   - un même message n'est envoyé qu'une fois par rendez-vous : la ligne du
  *     journal est créée AVANT l'envoi, et un index unique refuse le doublon
  *     (deux déclenchements simultanés ne produisent qu'un SMS)
@@ -14,8 +16,9 @@ import "server-only";
  * policy d'écriture).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fournisseurEmail, type Email, type FournisseurEmail } from "@/lib/email";
 import { formaterPrix } from "@/lib/format";
-import { composerMessage, messageEcheance, type CleMessage } from "@/lib/messages";
+import { composerEmail, composerMessage, messageEcheance, type CleMessage } from "@/lib/messages";
 import { sendSms, type FournisseurSms, type ResultatEnvoi } from "@/lib/sms";
 import { normaliserTelephone } from "@/lib/telephone";
 
@@ -52,11 +55,11 @@ type RdvNotification = {
   id: string;
   salon_id: string;
   debut: string;
-  token_public: string;
-  clients: { nom: string; telephone: string; consentement_sms: boolean } | null;
+  code_court: string;
+  clients: { nom: string; telephone: string; email: string | null; consentement_sms: boolean } | null;
   services: { nom: string } | null;
   coiffeurs: { nom: string } | null;
-  salons: { nom: string; slug: string; fuseau_horaire: string; telephone: string | null; notifier_salon_sms: boolean } | null;
+  salons: { nom: string; slug: string; fuseau_horaire: string; telephone: string | null; notifier_salon_sms: boolean; proprietaire_id: string } | null;
 };
 
 export async function notifierRdv(
@@ -65,6 +68,7 @@ export async function notifierRdv(
   destinataire: Destinataire,
   evenement: Evenement,
   fournisseur?: FournisseurSms,
+  fournisseurMail: FournisseurEmail | null = fournisseurEmail(),
 ): Promise<ResultatNotification> {
   const modele = MODELES[`${destinataire}:${evenement}`];
   if (!modele) throw new Error(`Pas de message « ${evenement} » pour le ${destinataire}`);
@@ -72,7 +76,7 @@ export async function notifierRdv(
   const { data: rdv } = await admin
     .from("rendez_vous")
     .select(
-      "id, salon_id, debut, token_public, clients(nom, telephone, consentement_sms), services(nom), coiffeurs(nom), salons(nom, slug, fuseau_horaire, telephone, notifier_salon_sms)",
+      "id, salon_id, debut, code_court, clients(nom, telephone, email, consentement_sms), services(nom), coiffeurs(nom), salons(nom, slug, fuseau_horaire, telephone, notifier_salon_sms, proprietaire_id)",
     )
     .eq("id", rdvId)
     .maybeSingle<RdvNotification>();
@@ -92,25 +96,82 @@ export async function notifierRdv(
     if (!numero) raison = "Numéro du salon manquant ou invalide";
   }
 
-  const page = evenement === "avis" ? "avis" : "rdv";
-  const contenu = composerMessage(modele, {
+  // Lien court (lib/lien-court.ts) : le lien complet doublerait le prix du SMS.
+  const page = evenement === "avis" ? "a" : "r";
+  const contexte = {
     salon: salon.nom,
     fuseau: salon.fuseau_horaire,
     debut: rdv.debut,
     service: rdv.services?.nom ?? "",
     coiffeur: rdv.coiffeurs?.nom,
     client: rdv.clients.nom,
-    lien: `${urlApp()}/${salon.slug}/${page}/${rdv.token_public}`,
-  });
+    lien: `${urlApp()}/${page}/${rdv.code_court}`,
+  };
 
+  // Les deux canaux sont indépendants : l'un peut échouer sans bloquer l'autre.
+  const base = { salon_id: rdv.salon_id, rendez_vous_id: rdv.id, type: evenement, destinataire };
+  let resultatEmail: ResultatNotification = "ignore";
+  if (fournisseurMail) {
+    const adresse = destinataire === "client" ? rdv.clients.email : await emailDuCompte(admin, salon.proprietaire_id);
+    if (adresse) {
+      resultatEmail = await creerEtEnvoyerEmail(
+        admin,
+        base,
+        { destinataire: adresse, ...composerEmail(modele, contexte) },
+        fournisseurMail,
+      );
+    }
+  }
+  const resultatSms = await creerEtEnvoyerSms(admin, base, numero, raison, composerMessage(modele, contexte), fournisseur);
+  return resultatSms === "ignore" || resultatEmail === "envoye" ? resultatEmail : resultatSms;
+}
+
+async function emailDuCompte(admin: SupabaseClient, userId: string): Promise<string | null> {
+  const { data } = await admin.auth.admin.getUserById(userId);
+  return data.user?.email ?? null;
+}
+
+type BaseNotification = {
+  salon_id: string;
+  rendez_vous_id?: string;
+  type: string;
+  destinataire: Destinataire;
+  cle?: string;
+};
+
+async function creerEtEnvoyerEmail(
+  admin: SupabaseClient,
+  base: BaseNotification,
+  email: Email,
+  fournisseur: FournisseurEmail,
+): Promise<ResultatNotification> {
+  const { data: ligne, error } = await admin
+    .from("notifications")
+    .insert({ ...base, canal: "email", email: email.destinataire, objet: email.objet, contenu: email.texte, statut: "en_attente" })
+    .select("id")
+    .single();
+  if (error) {
+    if (error.code === "23505") return "deja_fait";
+    // Un problème côté email ne doit pas empêcher le SMS.
+    console.error("Notification email :", error);
+    return "echec";
+  }
+  return envoyer(admin, ligne.id as string, 0, () => fournisseur.envoyer(email));
+}
+
+async function creerEtEnvoyerSms(
+  admin: SupabaseClient,
+  base: BaseNotification,
+  numero: string | null,
+  raison: string | null,
+  contenu: string,
+  fournisseur?: FournisseurSms,
+): Promise<ResultatNotification> {
   const { data: ligne, error } = await admin
     .from("notifications")
     .insert({
-      salon_id: rdv.salon_id,
-      rendez_vous_id: rdv.id,
+      ...base,
       canal: "sms",
-      type: evenement,
-      destinataire,
       telephone: numero,
       contenu,
       statut: numero ? "en_attente" : "ignore",
@@ -123,21 +184,18 @@ export async function notifierRdv(
     throw error;
   }
   if (!numero) return "ignore";
-
-  return envoyer(admin, ligne.id as string, numero, contenu, 0, fournisseur);
+  return envoyer(admin, ligne.id as string, 0, () => sendSms(numero, contenu, fournisseur));
 }
 
 async function envoyer(
   admin: SupabaseClient,
   notificationId: string,
-  numero: string,
-  contenu: string,
   tentativesPrecedentes: number,
-  fournisseur?: FournisseurSms,
+  expedier: () => Promise<ResultatEnvoi>,
 ): Promise<"envoye" | "echec"> {
   let r: ResultatEnvoi;
   try {
-    r = await sendSms(numero, contenu, fournisseur);
+    r = await expedier();
   } catch (e) {
     r = { ok: false, erreur: e instanceof Error ? e.message : String(e) };
   }
@@ -168,10 +226,11 @@ export async function notifierEcheance(
   prix: number,
   devise: string,
   fournisseur?: FournisseurSms,
+  fournisseurMail: FournisseurEmail | null = fournisseurEmail(),
 ): Promise<ResultatNotification> {
   const { data: salon } = await admin
     .from("salons")
-    .select("telephone, fuseau_horaire")
+    .select("telephone, fuseau_horaire, proprietaire_id")
     .eq("id", salonId)
     .maybeSingle();
   if (!salon) return "introuvable";
@@ -185,48 +244,56 @@ export async function notifierEcheance(
     lien: `${urlApp()}/dashboard/${salonId}/abonnement`,
   });
 
-  const { data: ligne, error } = await admin
-    .from("notifications")
-    .insert({
-      salon_id: salonId,
-      canal: "sms",
-      type: "echeance",
-      destinataire: "salon",
-      cle: `echeance:${dateEcheance.toISOString()}`,
-      telephone: numero,
-      contenu,
-      statut: numero ? "en_attente" : "ignore",
-      erreur: numero ? null : "Numéro du salon manquant ou invalide",
-    })
-    .select("id")
-    .single();
-  if (error) {
-    if (error.code === "23505") return "deja_fait";
-    throw error;
+  const base = { salon_id: salonId, type: "echeance", destinataire: "salon" as const };
+  const date = dateEcheance.toISOString();
+  let resultatEmail: ResultatNotification = "ignore";
+  if (fournisseurMail) {
+    const adresse = await emailDuCompte(admin, salon.proprietaire_id);
+    if (adresse) {
+      resultatEmail = await creerEtEnvoyerEmail(
+        admin,
+        { ...base, cle: `echeance-email:${date}` },
+        { destinataire: adresse, objet: "Votre abonnement Brendly se termine bientôt", texte: contenu },
+        fournisseurMail,
+      );
+    }
   }
-  if (!numero) return "ignore";
-  return envoyer(admin, ligne.id as string, numero, contenu, 0, fournisseur);
+  const resultatSms = await creerEtEnvoyerSms(
+    admin,
+    { ...base, cle: `echeance:${date}` },
+    numero,
+    numero ? null : "Numéro du salon manquant ou invalide",
+    contenu,
+    fournisseur,
+  );
+  return resultatSms === "ignore" || resultatEmail === "envoye" ? resultatEmail : resultatSms;
 }
 
-/** Retente les SMS en échec des dernières 24 h (3 essais au total). */
+/** Retente les SMS et emails en échec des dernières 24 h (3 essais au total). */
 export async function relancerEchecs(
   admin: SupabaseClient,
   maintenant = new Date(),
   fournisseur?: FournisseurSms,
+  fournisseurMail: FournisseurEmail | null = fournisseurEmail(),
 ): Promise<{ envoye: number; echec: number }> {
   const { data } = await admin
     .from("notifications")
-    .select("id, telephone, contenu, tentatives")
-    .eq("canal", "sms")
+    .select("id, canal, telephone, email, objet, contenu, tentatives")
+    .in("canal", fournisseurMail ? ["sms", "email"] : ["sms"])
     .eq("statut", "echec")
     .lt("tentatives", TENTATIVES_MAX)
     .gte("created_at", new Date(maintenant.getTime() - 86400_000).toISOString())
-    .not("telephone", "is", null)
     .limit(100);
 
   const bilan = { envoye: 0, echec: 0 };
   for (const n of data ?? []) {
-    bilan[await envoyer(admin, n.id, n.telephone, n.contenu ?? "", n.tentatives, fournisseur)]++;
+    const texte = n.contenu ?? "";
+    let expedier: (() => Promise<ResultatEnvoi>) | null = null;
+    if (n.canal === "sms" && n.telephone) expedier = () => sendSms(n.telephone, texte, fournisseur);
+    if (n.canal === "email" && n.email && fournisseurMail) {
+      expedier = () => fournisseurMail.envoyer({ destinataire: n.email, objet: n.objet ?? "Brendly", texte });
+    }
+    if (expedier) bilan[await envoyer(admin, n.id, n.tentatives, expedier)]++;
   }
   return bilan;
 }

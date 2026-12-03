@@ -7,6 +7,7 @@ import { fr } from "date-fns/locale";
 import { ChoixCreneau, type CreneauApi } from "@/components/choix-creneau";
 import { Alerte, Bouton, CaseACocher, Champ } from "@/components/ui";
 import { formaterDuree, formaterPrix } from "@/lib/format";
+import { formaterTelephone, lienWhatsApp } from "@/lib/telephone";
 import { t } from "@/lib/textes";
 import type { Vitrine } from "@/lib/vitrine";
 
@@ -75,6 +76,9 @@ export function ParcoursReservation({
   // undefined = pas encore choisi ; null = sans préférence
   const [coiffeurId, setCoiffeurId] = useState<string | null | undefined>(undefined);
   const [creneau, setCreneau] = useState<CreneauApi | null>(null);
+  // Jour du dernier créneau choisi : on y revient si le créneau est pris entre-temps
+  // ou si le client clique sur « Modifier » (l'étape 3 est recréée à chaque ouverture).
+  const [jourChoisi, setJourChoisi] = useState<string | null>(null);
   const [etape, setEtape] = useState(serviceDepart ? 2 : 1);
   const [version, setVersion] = useState(0);
   const [envoi, setEnvoi] = useState(false);
@@ -170,7 +174,25 @@ export function ParcoursReservation({
         }
       >
         {reservables.length === 0 ? (
-          <p className="text-sm text-attenue">{t.erreursReservation.prestation_inconnue}</p>
+          // Salon pas encore configuré pour la réservation en ligne : on oriente vers le contact direct.
+          <div className="flex flex-col gap-3 text-sm">
+            <p className="text-attenue">{t.vitrine.pasDeReservation}</p>
+            {salon.telephone && (
+              <a href={`tel:${salon.telephone}`} className="font-semibold text-accent hover:underline">
+                {t.vitrine.actionAppeler} · {formaterTelephone(salon.telephone)}
+              </a>
+            )}
+            {salon.whatsapp && (
+              <a
+                href={lienWhatsApp(salon.whatsapp, t.vitrine.messageWhatsApp(salon.nom))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-accent hover:underline"
+              >
+                {t.vitrine.actionWhatsApp} · {formaterTelephone(salon.whatsapp)}
+              </a>
+            )}
+          </div>
         ) : (
           <ul className="flex flex-col gap-2">
             {reservables.map((s) => (
@@ -239,10 +261,12 @@ export function ParcoursReservation({
             onChangerDate={() => setCreneau(null)}
             onChoisir={(c) => {
               setCreneau(c);
+              setJourChoisi(formatInTimeZone(c.debut, salon.fuseau_horaire, "yyyy-MM-dd"));
               setMessage(null);
               setEtape(4);
             }}
             version={version}
+            dateInitiale={jourChoisi}
           />
         </Etape>
       )}

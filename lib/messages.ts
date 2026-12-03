@@ -73,19 +73,20 @@ function court(texte: string | undefined, max = 30): string {
   return texte.length > max ? `${texte.slice(0, max - 1)}.` : texte;
 }
 
+// Noms coupés (24 / 20) et lien court : chaque message tient en UN SMS (tests/messages.test.ts).
 export const MESSAGES = {
   demande: (c: ContexteMessage) =>
-    `${court(c.salon)} : demande de RDV reçue pour le ${quand(c)} (${court(c.service)}). Le salon va la confirmer. Suivi : ${c.lien}`,
+    `${court(c.salon, 24)} : demande reçue, RDV le ${quand(c)} (${court(c.service, 20)}). Le salon va confirmer. Suivi : ${c.lien}`,
   confirmation: (c: ContexteMessage) =>
-    `${court(c.salon)} : RDV confirmé le ${quand(c)} (${court(c.service)}). Annuler ou déplacer : ${c.lien}`,
+    `${court(c.salon, 24)} : RDV confirmé le ${quand(c)} (${court(c.service, 20)}). Annuler ou déplacer : ${c.lien}`,
   rappel: (c: ContexteMessage) =>
-    `Rappel : RDV le ${quand(c)} chez ${court(c.salon)} (${court(c.service)}). Annuler ou déplacer : ${c.lien}`,
+    `Rappel : RDV le ${quand(c)} chez ${court(c.salon, 24)} (${court(c.service, 20)}). Annuler ou déplacer : ${c.lien}`,
   annulation_client: (c: ContexteMessage) =>
-    `${court(c.salon)} : votre RDV du ${quand(c)} est annulé. Pour reprendre RDV, contactez le salon.`,
+    `${court(c.salon, 24)} : votre RDV du ${quand(c)} est annulé. Pour reprendre RDV, contactez le salon.`,
   deplacement_client: (c: ContexteMessage) =>
-    `${court(c.salon)} : votre RDV est déplacé au ${quand(c)} (${court(c.service)}). Détails : ${c.lien}`,
+    `${court(c.salon, 24)} : votre RDV est déplacé au ${quand(c)} (${court(c.service, 20)}). Détails : ${c.lien}`,
   avis: (c: ContexteMessage) =>
-    `Merci pour votre visite chez ${court(c.salon)} ! Donnez votre avis en 1 minute : ${c.lien}`,
+    `Merci pour votre visite chez ${court(c.salon, 24)} ! Donnez votre avis en 1 minute : ${c.lien}`,
   nouvelle_reservation_salon: (c: ContexteMessage) =>
     `Brendly : nouveau RDV ${court(c.client, 25)} le ${quand(c)}, ${court(c.service)}${c.coiffeur ? ` avec ${court(c.coiffeur, 20)}` : ""}.`,
   annulation_salon: (c: ContexteMessage) =>
@@ -102,6 +103,23 @@ export function messageEcheance(p: { essai: boolean; echeance: Date | string; fu
   return versGsm7(
     `Brendly : votre ${p.essai ? "essai gratuit" : "abonnement"} se termine le ${date}. Renouvelez (${p.prix}/mois) : ${p.lien}`,
   );
+}
+
+/** Objets des emails (le corps reprend le texte du SMS, sans la contrainte GSM-7). */
+const OBJETS: Record<CleMessage, (c: ContexteMessage) => string> = {
+  demande: (c) => `Demande reçue - ${c.salon}`,
+  confirmation: (c) => `Rendez-vous confirmé - ${c.salon}`,
+  rappel: (c) => `Rappel de votre rendez-vous - ${c.salon}`,
+  annulation_client: (c) => `Rendez-vous annulé - ${c.salon}`,
+  deplacement_client: (c) => `Rendez-vous déplacé - ${c.salon}`,
+  avis: (c) => `Votre avis sur ${c.salon}`,
+  nouvelle_reservation_salon: (c) => `Nouvelle réservation - ${c.salon}`,
+  annulation_salon: (c) => `Rendez-vous annulé par le client - ${c.salon}`,
+  deplacement_salon: (c) => `Rendez-vous déplacé par le client - ${c.salon}`,
+};
+
+export function composerEmail(cle: CleMessage, c: ContexteMessage): { objet: string; texte: string } {
+  return { objet: OBJETS[cle](c).slice(0, 200), texte: MESSAGES[cle](c) };
 }
 
 export function composerMessage(cle: CleMessage, c: ContexteMessage): string {

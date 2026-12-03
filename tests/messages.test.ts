@@ -25,7 +25,7 @@ describe("nombreSegments", () => {
 });
 
 describe("modèles de messages", () => {
-  // Cas défavorable : noms longs et lien de production complet.
+  // Cas défavorable : noms longs et nom de domaine long.
   const contexte = {
     salon: "Institut de Beauté Chez Maman Aïcha et Filles",
     fuseau: "Africa/Porto-Novo",
@@ -33,14 +33,14 @@ describe("modèles de messages", () => {
     service: "Tresses knotless longues avec mèches",
     coiffeur: "Marie-Françoise Houngbédji",
     client: "Fatoumata Bintou Kossi-Adjovi",
-    lien: "https://brendly.bj/institut-de-beaute-chez-maman-aicha/rdv/0f5b2c1e-8d3a-4b6f-9a7e-123456789abc",
+    lien: "https://brendly.africa/r/k7mq2xpa9c4z",
   };
 
   for (const cle of Object.keys(MESSAGES) as CleMessage[]) {
-    it(`${cle} : GSM-7 et au plus 2 SMS`, () => {
+    it(`${cle} : GSM-7 et un seul SMS`, () => {
       const texte = composerMessage(cle, contexte);
       expect(estGsm7(texte), texte).toBe(true);
-      expect(nombreSegments(texte), `${texte.length} caractères : ${texte}`).toBeLessThanOrEqual(2);
+      expect(nombreSegments(texte), `${texte.length} caractères : ${texte}`).toBe(1);
     });
   }
 

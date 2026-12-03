@@ -15,6 +15,9 @@ export default function PageConnexion() {
       <Suspense fallback={<div className="h-64" />}>
         <FormulaireConnexion />
       </Suspense>
+      <Link href="/mot-de-passe" className="text-center text-sm font-semibold text-accent underline-offset-4 hover:underline">
+        {t.motDePasse.lien}
+      </Link>
       <p className="text-center text-sm text-attenue">
         {t.auth.pasEncoreInscrit}{" "}
         <Link href="/inscription" className="font-semibold text-accent underline-offset-4 hover:underline">
