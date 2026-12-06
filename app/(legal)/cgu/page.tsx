@@ -82,7 +82,8 @@ export default function Cgu() {
 
       <h2>Contact</h2>
       <p>
-        {EDITEUR.email} · {EDITEUR.telephone}
+        <a href={`mailto:${EDITEUR.email}`}>{EDITEUR.email}</a>
+        {EDITEUR.telephone && <> · {EDITEUR.telephone}</>}
       </p>
     </>
   );

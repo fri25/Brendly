@@ -12,17 +12,26 @@ export default function MentionsLegales() {
 
       <h2>Éditeur du site</h2>
       <ul>
-        <li>{EDITEUR.nom} : {EDITEUR.forme}</li>
-        <li>RCCM : {EDITEUR.rccm}</li>
-        <li>IFU : {EDITEUR.ifu}</li>
-        <li>Siège : {EDITEUR.adresse}</li>
-        <li>Email : {EDITEUR.email}</li>
-        <li>Téléphone : {EDITEUR.telephone}</li>
-        <li>Directeur de la publication : {EDITEUR.directeurPublication}</li>
+        <li>
+          {EDITEUR.nom}
+          {EDITEUR.forme && <> : {EDITEUR.forme}</>}
+        </li>
+        {EDITEUR.rccm && <li>RCCM : {EDITEUR.rccm}</li>}
+        {EDITEUR.ifu && <li>IFU : {EDITEUR.ifu}</li>}
+        {EDITEUR.adresse && <li>Siège : {EDITEUR.adresse}</li>}
+        <li>
+          Email : <a href={`mailto:${EDITEUR.email}`}>{EDITEUR.email}</a>
+        </li>
+        {EDITEUR.telephone && <li>Téléphone : {EDITEUR.telephone}</li>}
+        {EDITEUR.directeurPublication && <li>Directeur de la publication : {EDITEUR.directeurPublication}</li>}
       </ul>
 
-      <h2>Hébergement</h2>
-      <p>{EDITEUR.hebergeur}</p>
+      {EDITEUR.hebergeur && (
+        <>
+          <h2>Hébergement</h2>
+          <p>{EDITEUR.hebergeur}</p>
+        </>
+      )}
 
       <h2>Contenus publiés par les salons</h2>
       <p>

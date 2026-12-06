@@ -3,7 +3,7 @@ import { EDITEUR, LIENS_LEGAUX } from "@/lib/legal";
 
 /** Pied de page commun : pages légales et contact. */
 export function PiedDePage({ className = "" }: { className?: string }) {
-  const email = EDITEUR.email.startsWith("[") ? null : EDITEUR.email;
+  const { email } = EDITEUR;
   return (
     <footer className={`border-t border-bordure px-5 py-6 text-sm text-attenue ${className}`}>
       <nav aria-label="Informations légales" className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-1 gap-y-1">

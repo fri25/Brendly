@@ -1,4 +1,5 @@
 import "server-only";
+import { urlSite } from "@/lib/site";
 
 /**
  * Notifications (SMS et email) liées à un rendez-vous (M7), avec journal (F7.5).
@@ -47,9 +48,7 @@ const MODELES: Partial<Record<`${Destinataire}:${Evenement}`, CleMessage>> = {
 
 export const TENTATIVES_MAX = 3;
 
-export function urlApp(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/+$/, "");
-}
+export const urlApp = urlSite;
 
 type RdvNotification = {
   id: string;

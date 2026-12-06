@@ -1,6 +1,7 @@
 import { Logo } from "@/components/logo";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Fraunces } from "next/font/google";
 import { cacheLife, cacheTag } from "next/cache";
@@ -10,6 +11,11 @@ import { lireParametres } from "@/lib/abonnement-serveur";
 import { formaterPrix } from "@/lib/format";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/textes";
+// Photos Unsplash (licence Unsplash, usage commercial libre) : voir public/accueil/CREDITS.md.
+import photoSalon from "@/public/accueil/salon-tresses.jpg";
+import photoMains from "@/public/accueil/mains-tressage.jpg";
+import photoTresses from "@/public/accueil/tresses-gros-plan.jpg";
+import photoPortrait from "@/public/accueil/portrait-afro.jpg";
 
 export const metadata: Metadata = {
   title: { absolute: t.accueil.metaTitre },
@@ -45,7 +51,7 @@ const boutonContour =
 
 export default async function Accueil() {
   const { prix, essaiJours } = await lireTarifs();
-  const essai = ta.essai(essaiJours);
+  const ensuite = ta.ensuite(essaiJours);
 
   return (
     <div className={`${fraunces.variable} flex flex-1 flex-col`}>
@@ -71,9 +77,12 @@ export default async function Accueil() {
                 {ta.voirTarif}
               </a>
             </div>
-            <p className="text-sm text-attenue">{ta.rassurance(essai, prix)}</p>
+            <p className="flex flex-col text-sm text-attenue">
+              <span className="font-semibold text-texte">{ta.rassurance}</span>
+              <span className="text-xs">{ta.rassurancePrix(prix, ensuite)}</span>
+            </p>
           </div>
-          <Apercu />
+          <Visuel />
         </section>
 
         {/* Bénéfices */}
@@ -82,6 +91,29 @@ export default async function Accueil() {
             <Benefice icone={<IconeCalendrier />} titre={ta.benefices[0].titre} texte={ta.benefices[0].texte} />
             <Benefice icone={<IconeHorloge />} titre={ta.benefices[1].titre} texte={ta.benefices[1].texte} />
             <Benefice icone={<IconePartager />} titre={ta.benefices[2].titre} texte={ta.benefices[2].texte} />
+          </div>
+        </section>
+
+        {/* Galerie */}
+        <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-16 lg:grid-cols-[1fr_1.1fr]">
+          <div className="flex flex-col gap-4">
+            <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-accent">
+              <span aria-hidden className="h-0.5 w-8 rounded-full bg-or" />
+              {ta.galerieSurtitre}
+            </p>
+            <h2 className="font-display text-3xl sm:text-4xl">{ta.galerieTitre}</h2>
+            <p className="max-w-md text-lg text-attenue">{ta.galerieTexte}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="relative row-span-2 overflow-hidden rounded-3xl">
+              <Image src={photoTresses} alt={ta.galeriePhotos.tresses} fill placeholder="blur" sizes="(min-width: 1024px) 300px, 50vw" className="object-cover" />
+            </div>
+            <div className="relative aspect-square overflow-hidden rounded-3xl">
+              <Image src={photoPortrait} alt={ta.galeriePhotos.portrait} fill placeholder="blur" sizes="(min-width: 1024px) 300px, 50vw" className="object-cover object-top" />
+            </div>
+            <div className="relative aspect-square overflow-hidden rounded-3xl">
+              <Image src={photoMains} alt={ta.galeriePhotos.mains} fill placeholder="blur" sizes="(min-width: 1024px) 300px, 50vw" className="object-cover object-top" />
+            </div>
           </div>
         </section>
 
@@ -108,11 +140,14 @@ export default async function Accueil() {
               <p className="text-sm text-attenue">{ta.premiersSalons}</p>
             </div>
             <div className="flex flex-col gap-5 rounded-3xl border border-bordure bg-surface p-8 shadow-sm">
-              <p className="text-sm font-semibold uppercase tracking-wide text-accent">{essai}</p>
-              <p className="flex items-baseline gap-2">
-                <span className="text-4xl font-bold">{prix}</span>
-                <span className="text-attenue">{ta.parMois}</span>
-              </p>
+              <p className="text-sm font-semibold uppercase tracking-wide text-accent">{ta.gratuit}</p>
+              <div className="flex flex-col gap-1">
+                <p className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="text-lg text-attenue">{ta.commencez}</span>
+                  <span className="text-5xl font-bold">{formaterPrix(0)}</span>
+                </p>
+                <p className="text-xs text-attenue">{ta.puis(prix, ensuite)}</p>
+              </div>
               <ul className="flex flex-col gap-2 text-sm">
                 {ta.inclus.map((ligne) => (
                   <li key={ligne} className="flex gap-2">
@@ -132,7 +167,7 @@ export default async function Accueil() {
         <section className="mx-auto w-full max-w-3xl px-5 py-16">
           <h2 className="font-display text-3xl sm:text-4xl">{ta.faqTitre}</h2>
           <div className="mt-8 flex flex-col gap-3">
-            {ta.faq(prix, essai).map((q) => (
+            {ta.faq(prix, ensuite).map((q) => (
               <details key={q.question} className="group rounded-2xl border border-bordure bg-surface px-5 py-4 open:shadow-sm">
                 <summary className="-my-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-2 font-semibold [&::-webkit-details-marker]:hidden">
                   {q.question}
@@ -167,6 +202,32 @@ function Benefice({ icone, titre, texte }: { icone: ReactNode; titre: string; te
   );
 }
 
+/** Accroche : photo d'un vrai salon, avec l'aperçu de la réservation sur téléphone par-dessus. */
+function Visuel() {
+  return (
+    <div className="relative mx-auto w-full max-w-md sm:max-w-xl">
+      {/* Mobile : photo en bandeau, téléphone par-dessus en bas. À partir de sm : côte à côte, superposés. */}
+      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[2rem] shadow-xl sm:absolute sm:inset-y-0 sm:left-0 sm:aspect-auto sm:w-[70%]">
+        <Image
+          src={photoSalon}
+          alt={ta.galeriePhotos.salon}
+          fill
+          preload
+          placeholder="blur"
+          sizes="(min-width: 640px) 420px, 100vw"
+          className="object-cover sm:object-[70%_center]"
+        />
+        {/* Teinte violette de la charte sur la photo noir et blanc. */}
+        <div aria-hidden className="absolute inset-0 bg-linear-to-t from-marque/80 via-marque/30 to-marque/5 mix-blend-multiply" />
+        <span aria-hidden className="absolute top-5 left-5 size-3 rounded-full bg-or shadow" />
+      </div>
+      <div className="relative mx-auto -mt-14 w-[88%] max-w-xs sm:mt-10 sm:mr-0 sm:ml-auto sm:w-[60%] sm:max-w-none">
+        <Apercu />
+      </div>
+    </div>
+  );
+}
+
 /**
  * Illustration (pas une capture) : la page de réservation d'un salon sur téléphone,
  * et la notification que reçoit le salon. Décorative pour les lecteurs d'écran.
@@ -174,7 +235,7 @@ function Benefice({ icone, titre, texte }: { icone: ReactNode; titre: string; te
 function Apercu() {
   const a = ta.apercu;
   return (
-    <div aria-hidden className="relative mx-auto w-full max-w-sm select-none">
+    <div aria-hidden className="relative w-full select-none">
       <div className="rounded-[2.5rem] border-8 border-texte/90 bg-fond p-4 shadow-2xl">
         <div className="flex items-center gap-3 px-1 pb-4">
           <span className="flex size-10 items-center justify-center rounded-full bg-sable font-display text-lg text-accent">A</span>

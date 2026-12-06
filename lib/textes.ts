@@ -15,8 +15,20 @@ export const t = {
     ctaInscription: "Créer mon salon gratuitement",
     ctaConnexion: "Se connecter",
     voirTarif: "Voir le tarif",
-    essai: (jours: number) => (jours >= 28 && jours <= 31 ? "1 mois d'essai gratuit" : `${jours} jours d'essai gratuit`),
-    rassurance: (essai: string, prix: string) => `${essai}, sans carte bancaire. Ensuite ${prix} par mois, payables par Mobile Money.`,
+    /** Quand le premier paiement arrive : « dès le 2ᵉ mois » pour un essai d'un mois, sinon « après N jours ». */
+    ensuite: (jours: number) => (jours >= 28 && jours <= 31 ? "dès le 2ᵉ mois" : `après ${jours} jours`),
+    rassurance: "Commencez gratuitement, sans carte bancaire.",
+    rassurancePrix: (prix: string, ensuite: string) => `Puis ${prix} par mois ${ensuite}, par Mobile Money.`,
+    galerieSurtitre: "Fait pour les salons d'ici",
+    galerieTitre: "Votre savoir-faire mérite d'être vu.",
+    galerieTexte:
+      "Tresses, nattes, coupes, soins : montrez vos plus belles réalisations sur votre page. Vos clientes choisissent leur modèle en photo, puis réservent.",
+    galeriePhotos: {
+      salon: "Une coiffeuse tresse les cheveux d'une cliente dans un salon",
+      mains: "Mains d'une coiffeuse séparant les cheveux pour des tresses",
+      tresses: "Gros plan de tresses aux raies carrées",
+      portrait: "Portrait d'une femme aux cheveux afro",
+    },
     benefices: [
       {
         titre: "Moins d'appels",
@@ -40,7 +52,9 @@ export const t = {
     tarifTitre: "Un seul tarif, tout compris",
     tarifTexte: "Pas de commission sur vos rendez-vous, pas de frais cachés. Sans engagement : si vous arrêtez de payer, votre page est simplement mise en pause.",
     premiersSalons: "Brendly vient d'ouvrir : rejoignez les premiers salons et dites-nous ce qui vous manque.",
-    parMois: "/ mois",
+    commencez: "Commencez à",
+    gratuit: "Gratuit pour démarrer",
+    puis: (prix: string, ensuite: string) => `puis ${prix} / mois ${ensuite}`,
     inclus: [
       "Page de réservation à votre nom et à vos couleurs",
       "Agenda pour toute l'équipe",
@@ -49,7 +63,7 @@ export const t = {
       "Avis de vos clients",
     ],
     faqTitre: "Questions fréquentes",
-    faq: (prix: string, essai: string) => [
+    faq: (prix: string, ensuite: string) => [
       {
         question: "Comment mes clients réservent-ils ?",
         reponse:
@@ -57,7 +71,7 @@ export const t = {
       },
       {
         question: "Comment se passe le paiement ?",
-        reponse: `${essai}, sans rien payer. Ensuite ${prix} par mois, par MTN MoMo, Moov Money ou Celtiis Cash : les numéros sont indiqués dans votre espace, rubrique Abonnement.`,
+        reponse: `Vous commencez gratuitement, sans rien payer. Ensuite ${prix} par mois ${ensuite}, par MTN MoMo, Moov Money ou Celtiis Cash : les numéros sont indiqués dans votre espace, rubrique Abonnement.`,
       },
       {
         question: "Et si un client réserve avec un faux numéro ?",
