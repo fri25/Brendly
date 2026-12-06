@@ -1,3 +1,4 @@
+import { urlSite } from "@/lib/site";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
@@ -72,7 +73,7 @@ export default async function PageCoiffeur({
   const fuseau = salon.fuseau_horaire;
   const ta = t.acces;
   const invitationValide = invitation && new Date(invitation.expire_le) > new Date();
-  const lienInvitation = invitation ? `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/invitation/${invitation.token}` : "";
+  const lienInvitation = invitation ? `${urlSite()}/invitation/${invitation.token}` : "";
 
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">

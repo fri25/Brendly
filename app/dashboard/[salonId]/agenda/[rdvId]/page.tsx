@@ -1,3 +1,4 @@
+import { urlSite } from "@/lib/site";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
@@ -66,7 +67,7 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
   // Avant l'heure, « Terminé » et « Absent » seraient des clics malheureux : on ne les montre pas.
   const commence = new Date(rdv.debut) <= new Date();
   const statut = (cible: "confirme" | "termine" | "absent" | "annule") => changerStatut.bind(null, salon.id, rdv.id, cible);
-  const lienClient = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/${salon.slug}/rdv/${rdv.token_public}`;
+  const lienClient = `${urlSite()}/${salon.slug}/rdv/${rdv.token_public}`;
   const ta = t.agenda;
 
   return (

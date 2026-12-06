@@ -1,5 +1,6 @@
 "use server";
 
+import { urlSite } from "@/lib/site";
 import { redirect } from "next/navigation";
 import { creerClientServeur } from "@/lib/supabase/server";
 import { erreursParChamp, schemaConnexion, schemaInscription } from "@/lib/validation";
@@ -40,7 +41,7 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
       data: { nom: res.data.nom, cgu_acceptees_le: new Date().toISOString() },
       // Après confirmation de l'email, on reprend là où l'utilisateur allait (ex. une invitation).
       // Le lien de l'email (supabase/templates/confirmation.html) y ajoute le jeton : voir app/auth/confirmer.
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/auth/confirmer?suite=${encodeURIComponent(suite ?? "/dashboard/salons/nouveau")}`,
+      emailRedirectTo: `${urlSite()}/auth/confirmer?suite=${encodeURIComponent(suite ?? "/dashboard/salons/nouveau")}`,
     },
   });
 
