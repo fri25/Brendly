@@ -45,8 +45,9 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
   });
 
   if (error) {
-    const dejaPris = error.code === "user_already_exists" || error.code === "email_exists";
-    return { message: dejaPris ? t.auth.erreurEmailPris : t.auth.erreurGenerique, valeurs };
+    // Trace côté serveur (logs Vercel) pour diagnostiquer : code et statut seulement, jamais l'email.
+    console.error("Inscription :", error.code ?? "sans_code", error.status ?? "", error.message);
+    return { message: messageErreurInscription(error.code, error.message), valeurs };
   }
 
   // Confirmation d'email activée (production) : pas encore de session.
@@ -54,6 +55,32 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
 
   // Sans destination précise, un nouveau compte crée d'abord son salon.
   redirect(suite ?? "/dashboard/salons/nouveau");
+}
+
+/**
+ * Erreurs Supabase Auth les plus fréquentes à l'inscription, traduites pour l'utilisateur.
+ * En production, la cause n° 1 est l'envoi de l'email de confirmation : sans SMTP personnalisé,
+ * Supabase n'écrit qu'aux membres de l'équipe et limite le nombre d'emails par heure.
+ */
+function messageErreurInscription(code: string | undefined, message: string): string {
+  switch (code) {
+    case "user_already_exists":
+    case "email_exists":
+      return t.auth.erreurEmailPris;
+    case "weak_password":
+      return t.auth.erreurMotDePasseFaible;
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return t.auth.erreurTropDeTentatives;
+    case "email_address_not_authorized":
+      return t.auth.erreurEnvoiEmail;
+    case "signup_disabled":
+    case "email_provider_disabled":
+      return t.auth.inscriptionsFermees;
+  }
+  // Échec d'envoi SMTP : Supabase renvoie une erreur 500 sans code précis.
+  if (/confirmation email|sending.*email|smtp/i.test(message)) return t.auth.erreurEnvoiEmail;
+  return t.auth.erreurGenerique;
 }
 
 export async function connecter(_: EtatFormulaire, formData: FormData): Promise<EtatFormulaire> {
