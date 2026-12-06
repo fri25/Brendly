@@ -2,6 +2,9 @@
 
 import { urlSite } from "@/lib/site";
 import { redirect } from "next/navigation";
+import { fournisseurEmail } from "@/lib/email";
+import { inscrireAvecEmail } from "@/lib/inscription";
+import { creerClientAdmin } from "@/lib/supabase/admin";
 import { creerClientServeur } from "@/lib/supabase/server";
 import { erreursParChamp, schemaConnexion, schemaInscription } from "@/lib/validation";
 import { t } from "@/lib/textes";
@@ -32,6 +35,24 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
   const res = schemaInscription.safeParse(brut);
   if (!res.success) return { erreurs: erreursParChamp(res.error), valeurs };
 
+  const destination = suite ?? "/dashboard/salons/nouveau";
+
+  // Production : l'email de confirmation part par notre Gmail (lib/inscription.ts), pas par Supabase.
+  const fournisseur = fournisseurEmail();
+  if (fournisseur) {
+    const r = await inscrireAvecEmail(creerClientAdmin(), fournisseur, {
+      nom: res.data.nom,
+      email: res.data.email,
+      motDePasse: res.data.motDePasse,
+      suite: destination,
+    });
+    if (r.ok) return { succes: t.auth.verifierEmail };
+    // Trace côté serveur (logs Vercel) pour diagnostiquer : code et message seulement, jamais l'email.
+    console.error("Inscription :", r.code, r.message);
+    return { message: messageErreurInscription(r.code, r.message), valeurs };
+  }
+
+  // Sans Gmail (développement local) : Supabase envoie lui-même l'email (Mailpit).
   const supabase = await creerClientServeur();
   const { data, error } = await supabase.auth.signUp({
     email: res.data.email,
@@ -41,7 +62,7 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
       data: { nom: res.data.nom, cgu_acceptees_le: new Date().toISOString() },
       // Après confirmation de l'email, on reprend là où l'utilisateur allait (ex. une invitation).
       // Le lien de l'email (supabase/templates/confirmation.html) y ajoute le jeton : voir app/auth/confirmer.
-      emailRedirectTo: `${urlSite()}/auth/confirmer?suite=${encodeURIComponent(suite ?? "/dashboard/salons/nouveau")}`,
+      emailRedirectTo: `${urlSite()}/auth/confirmer?suite=${encodeURIComponent(destination)}`,
     },
   });
 
@@ -55,7 +76,7 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
   if (!data.session) return { succes: t.auth.verifierEmail };
 
   // Sans destination précise, un nouveau compte crée d'abord son salon.
-  redirect(suite ?? "/dashboard/salons/nouveau");
+  redirect(destination);
 }
 
 /**
@@ -74,6 +95,7 @@ function messageErreurInscription(code: string | undefined, message: string): st
     case "over_request_rate_limit":
       return t.auth.erreurTropDeTentatives;
     case "email_address_not_authorized":
+    case "envoi_email":
       return t.auth.erreurEnvoiEmail;
     case "signup_disabled":
     case "email_provider_disabled":

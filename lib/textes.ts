@@ -127,6 +127,14 @@ export const t = {
     erreurTropDeTentatives: "Trop de tentatives. Patientez quelques minutes avant de réessayer.",
     erreurMotDePasseFaible: "Mot de passe trop faible : choisissez-en un plus long ou plus varié.",
     inscriptionsFermees: "Les inscriptions sont momentanément fermées.",
+    emailConfirmationObjet: "Confirmez votre adresse email Brendly",
+    emailConfirmationTexte: (nom: string, lien: string) =>
+      `Bonjour ${nom},
+
+Bienvenue sur Brendly ! Pour activer votre compte, ouvrez ce lien :
+${lien}
+
+Vous n'avez pas créé de compte ? Ignorez ce message.`,
     accepteCgu: "J'accepte les",
     lienCgu: "conditions d'utilisation",
     etLa: "et la",
