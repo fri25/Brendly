@@ -15,7 +15,7 @@ test.afterAll(async () => {
 test("l'espace des salons est installable", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#a61e4d");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#2d026a");
 
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest).toMatchObject({ name: "Brendly", start_url: "/dashboard", display: "standalone" });
@@ -30,8 +30,8 @@ test("la page d'un salon s'installe comme l'appli de ce salon", async ({ page, r
   await page.goto(`/${salon.slug}`);
   const lien = `/${salon.slug}/manifest.webmanifest`;
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", lien);
-  // La barre du navigateur prend la couleur du salon (framboise par défaut).
-  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#A61E4D");
+  // La barre du navigateur prend la couleur du salon (violet Brendly par défaut).
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute("content", "#2D026A");
 
   const manifest = await (await request.get(lien)).json();
   expect(manifest).toMatchObject({ name: salon.nom, start_url: `/${salon.slug}`, scope: `/${salon.slug}` });

@@ -13,6 +13,7 @@ import { exigerSuperAdmin } from "@/lib/admin";
 import { estUuid } from "@/lib/salon";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { creerClientServeur } from "@/lib/supabase/server";
+import { formaterTelephone } from "@/lib/telephone";
 import { t } from "@/lib/textes";
 import { FormulairePaiement } from "@/app/dashboard/[salonId]/abonnement/formulaire";
 import {
@@ -81,12 +82,12 @@ export default async function PageAdminSalon({ params }: { params: Promise<{ sal
           {abo && <Badge ton={abo.statut === "en_retard" || abo.statut === "suspendu" ? "marque" : "neutre"}>{t.abonnement[abo.statut]}</Badge>}
         </div>
         <p className="text-sm text-attenue">
-          {[salon.ville, salon.telephone, `créé le ${date(salon.created_at)}`].filter(Boolean).join(" · ")}
+          {[salon.ville, formaterTelephone(salon.telephone), `créé le ${date(salon.created_at)}`].filter(Boolean).join(" · ")}
         </p>
         <p className="text-sm">
           {ta.proprietaire} : {salon.profiles?.nom}
           {compte?.user?.email && <> · <a className="text-accent hover:underline" href={`mailto:${compte.user.email}`}>{compte.user.email}</a></>}
-          {salon.profiles?.telephone && ` · ${salon.profiles.telephone}`}
+          {salon.profiles?.telephone && ` · ${formaterTelephone(salon.profiles.telephone)}`}
         </p>
         {abo && (
           <p className="text-sm">

@@ -55,9 +55,9 @@ test.describe("réservation en ligne", () => {
     await remplirCoordonnees(page, "Awa Dossou", "97 11 22 33");
     await page.getByRole("button", { name: "Confirmer la réservation" }).click();
 
-    // Page du rendez-vous (lien client) : confirmé, à l'heure du salon.
-    await expect(page).toHaveURL(new RegExp(`/${salon.slug}/rdv/[0-9a-f-]{36}$`));
-    await expect(page.getByText("Votre rendez-vous est confirmé.")).toBeVisible();
+    // Page du rendez-vous (lien client) : nouveau numéro, donc en attente du salon ; à l'heure du salon.
+    await expect(page).toHaveURL(new RegExp(`/${salon.slug}/rdv/[0-9a-f-]{36}(\\?nouveau=1)?$`));
+    await expect(page.getByText("Votre demande est envoyée. Le salon va la confirmer.")).toBeVisible();
     await expect(page.getByText(new RegExp(`^${heure} –`))).toBeVisible();
     expect(Date.now() - depart).toBeLessThan(120_000);
 
@@ -69,7 +69,7 @@ test.describe("réservation en ligne", () => {
     expect(data).toHaveLength(1);
     expect(new Date(data![0].debut as string).getTime()).toBe(instantSalon(jourSalon(DECALAGE), heure).getTime());
     expect(data![0]).toMatchObject({
-      statut: "confirme",
+      statut: "en_attente", // nouveau numéro : à confirmer par le salon
       origine: "en_ligne",
       clients: { nom: "Awa Dossou", telephone: "+22997112233", consentement_sms: true },
     });
@@ -87,7 +87,7 @@ test.describe("réservation en ligne", () => {
 
     // … A confirme la première.
     await pageA.getByRole("button", { name: "Confirmer la réservation" }).click();
-    await expect(pageA.getByText("Votre rendez-vous est confirmé.")).toBeVisible();
+    await expect(pageA.getByText("Votre demande est envoyée. Le salon va la confirmer.")).toBeVisible();
 
     // B est renvoyée au choix de l'heure, SUR LE MÊME JOUR, avec une liste à jour
     // où ce créneau a disparu. Selon le moment, c'est la vérification du serveur
@@ -114,7 +114,9 @@ test.describe("réservation en ligne", () => {
     const { rdvId, token } = await creerRdv(salon, instantSalon(jourSalon(DECALAGE), "10:00"));
 
     await page.goto(`/${salon.slug}/rdv/${token}`);
-    await expect(page.getByText("Votre rendez-vous est confirmé.")).toBeVisible();
+    // Rendez-vous déjà confirmé, visite ultérieure du lien : la fiche, sans bandeau « confirmé » répété.
+    await expect(page.getByRole("heading", { name: salon.service.nom })).toBeVisible();
+    await expect(page.getByText("Votre rendez-vous est confirmé.")).toHaveCount(0);
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Annuler le rendez-vous" }).click();
 
@@ -130,7 +132,7 @@ test.describe("réservation en ligne", () => {
 
     await page.goto(`/r/${code}`);
     await expect(page).toHaveURL(new RegExp(`/${salon.slug}/rdv/${token}$`));
-    await expect(page.getByText("Votre rendez-vous est confirmé.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: salon.service.nom })).toBeVisible();
 
     const avis = await request.get(`/a/${code.toUpperCase()}`, { maxRedirects: 0 });
     expect(avis.status()).toBe(307);

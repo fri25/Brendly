@@ -7,7 +7,7 @@
  *   remplace l'erreur du navigateur quand une page ne peut pas être chargée.
  * - Changer VERSION pour forcer la mise à jour du cache chez tout le monde.
  */
-const VERSION = "brendly-v1";
+const VERSION = "brendly-v2";
 const HORS_LIGNE = "/hors-ligne.html";
 
 self.addEventListener("install", (event) => {

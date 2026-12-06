@@ -37,7 +37,7 @@ export type ParametresCreneaux = {
   /** Délais du salon ; null = pas de contrainte (rendez-vous saisi par le salon). */
   delaiMinH?: number | null;
   delaiMaxJ?: number | null;
-  /** Horaires d'ouverture ; vide = jamais configurés, donc pas de contrainte. */
+  /** Horaires d'ouverture ; vide = jamais configurés, donc salon fermé (aucun créneau). */
   horairesSalon: Plage[];
   fermetures: { date_debut: string; date_fin: string }[];
   coiffeurs: CoiffeurDispo[];
@@ -124,7 +124,9 @@ export function estFerme(date: string, fermetures: ParametresCreneaux["fermeture
  * un rendez-vous, par exemple) + la grille alignée sur le pas depuis minuit local.
  */
 export function calculerCreneaux(p: ParametresCreneaux): Creneau[] {
-  if (estFerme(p.date, p.fermetures)) return [];
+  // Sans horaires d'ouverture, le salon est « Fermé » partout (page publique, page Horaires) :
+  // on ne propose rien plutôt que de prendre des clients un jour de fermeture.
+  if (p.horairesSalon.length === 0 || estFerme(p.date, p.fermetures)) return [];
 
   const duree = p.dureeMin * MINUTE;
   const pas = (p.pasMin ?? PAS_MIN) * MINUTE;
@@ -132,12 +134,12 @@ export function calculerCreneaux(p: ParametresCreneaux): Creneau[] {
   const borneMin = maintenant + (p.delaiMinH ?? 0) * HEURE;
   const borneMax = p.delaiMaxJ != null ? maintenant + p.delaiMaxJ * JOUR : Number.POSITIVE_INFINITY;
   const minuitLocal = fromZonedTime(`${p.date}T00:00:00`, p.fuseau).getTime();
-  const ouverture = p.horairesSalon.length > 0 ? fusionner(plagesDuJour(p.horairesSalon, p.date, p.fuseau)) : null;
+  const ouverture = fusionner(plagesDuJour(p.horairesSalon, p.date, p.fuseau));
 
   const res: Creneau[] = [];
   for (const coiffeur of p.coiffeurs) {
     let libres = fusionner(plagesDuJour(coiffeur.horaires, p.date, p.fuseau));
-    if (ouverture) libres = intersecter(libres, ouverture);
+    libres = intersecter(libres, ouverture);
     libres = soustraire(libres, fusionner(coiffeur.occupations.map(versIntervalle)));
 
     for (const intervalle of libres) {

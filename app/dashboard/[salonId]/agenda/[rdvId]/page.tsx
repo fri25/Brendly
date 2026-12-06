@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
+import { BoutonCopier } from "@/components/bouton-copier";
 import { BoutonSupprimer } from "@/components/bouton-supprimer";
 import { JournalNotifications, type LigneJournal } from "@/components/journal-notifications";
 import { Badge, Carte, LienRetour } from "@/components/ui";
 import { estUuid, exigerAccesSalon } from "@/lib/salon";
+import { formaterTelephone, lienWhatsApp } from "@/lib/telephone";
 import { t } from "@/lib/textes";
 import { changerStatut, deplacerRdvSalon } from "../actions";
 import { BoutonAction } from "@/components/bouton-action";
@@ -61,6 +63,8 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
   const fuseau = salon.fuseau_horaire;
   const jour = formatInTimeZone(rdv.debut, fuseau, "yyyy-MM-dd");
   const actif = rdv.statut === "en_attente" || rdv.statut === "confirme";
+  // Avant l'heure, « Terminé » et « Absent » seraient des clics malheureux : on ne les montre pas.
+  const commence = new Date(rdv.debut) <= new Date();
   const statut = (cible: "confirme" | "termine" | "absent" | "annule") => changerStatut.bind(null, salon.id, rdv.id, cible);
   const lienClient = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/${salon.slug}/rdv/${rdv.token_public}`;
   const ta = t.agenda;
@@ -88,21 +92,35 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
           <span className="font-medium">{rdv.clients?.nom}</span>
           {rdv.clients?.telephone && (
             <a href={`tel:${rdv.clients.telephone}`} className="text-sm font-semibold text-accent hover:underline">
-              {rdv.clients.telephone}
+              {formaterTelephone(rdv.clients.telephone)}
             </a>
           )}
           {rdv.clients?.email && <span className="text-sm text-attenue">{rdv.clients.email}</span>}
         </div>
         {actif && !estCoiffeur && (
-          <p className="text-xs text-attenue">
-            {ta.lienClient} : <span className="break-all font-mono">{lienClient}</span>
-          </p>
+          // Lien du client (annuler, déplacer) : à lui renvoyer en un geste plutôt qu'à recopier.
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">{ta.lienClient}</p>
+            <div className="flex flex-wrap gap-2">
+              <BoutonCopier texte={lienClient} libelle={t.acces.copier} libelleCopie={t.acces.copie} className="flex-1" />
+              {rdv.clients?.telephone && (
+                <a
+                  href={lienWhatsApp(rdv.clients.telephone, ta.messageLienClient(rdv.clients.nom ?? "", lienClient))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 flex-1 items-center justify-center rounded-xl border border-bordure bg-surface px-3 text-sm font-semibold hover:border-marque"
+                >
+                  {ta.envoyerWhatsApp}
+                </a>
+              )}
+            </div>
+          </div>
         )}
       </Carte>
 
       <div className="grid grid-cols-2 gap-3">
         {rdv.statut === "en_attente" && !estCoiffeur && <BoutonAction action={statut("confirme")} libelle={ta.confirmer} variante="plein" />}
-        {rdv.statut === "confirme" && (
+        {rdv.statut === "confirme" && commence && (
           <>
             <BoutonAction action={statut("termine")} libelle={ta.terminer} variante="plein" />
             <BoutonAction action={statut("absent")} libelle={ta.absent} />

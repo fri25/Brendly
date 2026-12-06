@@ -4,41 +4,47 @@
  *   node scripts/generer-icones.mjs
  * Les fichiers produits sont versionnés ; sharp est fourni par Next.js.
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
-const MARQUE = "#A61E4D"; // framboise : --marque (app/globals.css)
+const MARQUE = "#2D026A"; // violet de la charte : --marque (app/globals.css)
 
-// « B » en tracé (pas de police : rendu identique partout), centré sur 512×512.
-// Règle evenodd : les deux contre-formes sont évidées.
-const LETTRE = `
-  <path fill="#fff" fill-rule="evenodd" d="
-    M147 104 H257 C317 104 353 136 353 184 C353 214 337 236 311 246
-    C345 256 365 282 365 318 C365 372 325 408 261 408 H147 Z
-    M203 152 H251 C279 152 295 166 295 188 C295 210 279 224 251 224 H203 Z
-    M203 270 H257 C289 270 307 286 307 312 C307 338 289 360 257 360 H203 Z" />`;
+// Pictogramme officiel, déclinaison blanc + orange pour fond violet
+// (LIVRABLES/SVG/Icon 02.svg, viewBox 467,67 × 484). Les classes du fichier
+// d'export sont remplacées par des couleurs en dur : rendu identique partout.
+const source = await readFile("LIVRABLES/SVG/Icon 02.svg", "utf8");
+const traces = [...source.matchAll(/<path class="cls-(\d)" d="([^"]+)"\/>/g)]
+  .map(([, cls, d]) => `<path fill="${cls === "1" ? "#FEA52B" : "#FFFFFF"}" d="${d}" />`)
+  .join("");
+if (!traces) throw new Error("Pictogramme introuvable dans LIVRABLES/SVG/Icon 02.svg");
+
+/** Pictogramme centré dans 512×512, sa hauteur valant `part` du côté. */
+const LETTRE_A = (part) => {
+  const e = (512 * part) / 484;
+  return `<g transform="translate(${(512 - 467.67 * e) / 2} ${(512 - 484 * e) / 2}) scale(${e})">${traces}</g>`;
+};
 
 /** Icône « any » : carré arrondi, comme une icône d'application. */
 const svgArrondi = (fond = MARQUE) => `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="${fond}" />${LETTRE}
+  <rect width="512" height="512" rx="112" fill="${fond}" />${LETTRE_A(0.6)}
 </svg>`;
 
 /**
  * Icône « maskable » : fond plein bord à bord (Android découpe sa propre forme)
- * et lettre réduite pour rester dans la zone sûre (cercle de 40 % du rayon).
+ * et pictogramme réduit pour rester dans la zone sûre (cercle de 40 % du rayon).
  */
 const svgMasquable = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" fill="${MARQUE}" />
-  <g transform="translate(256 256) scale(0.78) translate(-256 -256)">${LETTRE}</g>
+  ${LETTRE_A(0.5)}
 </svg>`;
 
 /** iOS n'applique pas la transparence : fond plein, iOS arrondit lui-même. */
 const svgApple = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" fill="${MARQUE}" />
-  <g transform="translate(256 256) scale(0.86) translate(-256 -256)">${LETTRE}</g>
+  ${LETTRE_A(0.58)}
 </svg>`;
 
 const png = (svg, taille) => sharp(Buffer.from(svg)).resize(taille, taille).png({ compressionLevel: 9 }).toBuffer();

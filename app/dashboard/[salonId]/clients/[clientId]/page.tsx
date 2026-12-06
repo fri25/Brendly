@@ -6,6 +6,7 @@ import { fr } from "date-fns/locale";
 import { BoutonSupprimer } from "@/components/bouton-supprimer";
 import { Badge, Carte, LienRetour } from "@/components/ui";
 import { estUuid, exigerSalon } from "@/lib/salon";
+import { formaterTelephone } from "@/lib/telephone";
 import { t } from "@/lib/textes";
 import { supprimerDonneesClient } from "../actions";
 
@@ -43,7 +44,7 @@ export default async function PageClient({ params }: { params: Promise<{ salonId
       <Carte className="flex flex-col gap-1">
         <h1 className="text-xl font-bold">{client.nom}</h1>
         <a href={`tel:${client.telephone}`} className="text-sm font-semibold text-accent hover:underline">
-          {client.telephone}
+          {formaterTelephone(client.telephone)}
         </a>
         {client.email && <span className="text-sm text-attenue">{client.email}</span>}
       </Carte>

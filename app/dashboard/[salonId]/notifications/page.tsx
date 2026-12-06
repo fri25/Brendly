@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { JournalNotifications, type LigneJournal } from "@/components/journal-notifications";
 import { Carte, EnTetePage } from "@/components/ui";
 import { exigerSalon } from "@/lib/salon";
+import { formaterTelephone } from "@/lib/telephone";
 import { t } from "@/lib/textes";
 import { enregistrerReglagesNotifications } from "./actions";
 import { ReglagesNotifications } from "./reglages";
@@ -36,7 +37,7 @@ export default async function PageNotifications({ params }: { params: Promise<{ 
       <Carte className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-bold">{t.notifications.reglages}</h2>
-          <p className="text-sm text-attenue">{t.notifications.numeroSalon(reglages?.telephone ?? null)}</p>
+          <p className="text-sm text-attenue">{t.notifications.numeroSalon(reglages?.telephone ? formaterTelephone(reglages.telephone) : null)}</p>
         </div>
         <ReglagesNotifications
           action={enregistrerReglagesNotifications.bind(null, salon.id)}

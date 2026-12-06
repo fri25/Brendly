@@ -13,6 +13,7 @@ import {
   creerSalon,
   instantSalon,
   jourSalon,
+  lienConfirmation,
   MOT_DE_PASSE,
   nettoyer,
   seConnecter,
@@ -31,8 +32,12 @@ test("un propriétaire configure son salon sans aide, jusqu'à la page publique"
     await page.getByLabel("Votre nom").fill("Mariam Propriétaire");
     await page.getByLabel("Adresse email").fill(email);
     await page.getByLabel("Mot de passe", { exact: true }).fill(MOT_DE_PASSE);
+    await page.getByRole("checkbox", { name: /conditions d'utilisation/ }).check();
     await page.getByRole("button", { name: "Créer mon compte" }).click();
 
+    // Adresse à confirmer avant tout : le lien reçu par email ouvre la session et mène à la création du salon.
+    await expect(page.getByText(/Consultez votre boîte email/)).toBeVisible();
+    await page.goto(await lienConfirmation(email));
     await expect(page).toHaveURL(/\/dashboard\/salons\/nouveau/);
     await page.getByLabel("Nom du salon").fill(nomSalon);
     await page.getByLabel("Ville").fill("Cotonou");
@@ -44,12 +49,14 @@ test("un propriétaire configure son salon sans aide, jusqu'à la page publique"
     // 2. Un service.
     await page.getByRole("link", { name: /Nouveau service/ }).first().click();
     await page.getByLabel("Nom du service").fill("Coupe homme");
-    await page.getByLabel("Durée (minutes)").fill("30");
+    await page.getByLabel("Heures").selectOption("0");
+    await page.getByLabel("Minutes").selectOption("30");
     await page.getByLabel("Prix").fill("2000");
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await expect(page.getByText("Coupe homme")).toBeVisible();
 
     // 3. Un coiffeur qui réalise ce service…
+    await page.getByRole("button", { name: "Ouvrir le menu" }).click();
     await page.getByRole("link", { name: "Équipe" }).click();
     await page.getByRole("link", { name: /Ajouter un coiffeur/ }).first().click();
     await page.getByLabel("Nom", { exact: true }).fill("Koffi");
@@ -63,6 +70,18 @@ test("un propriétaire configure son salon sans aide, jusqu'à la page publique"
     for (let i = 0; i < 7; i++) await ajouts.nth(i).click();
     await page.getByRole("button", { name: "Enregistrer les horaires" }).click();
     await expect(page.getByText("Horaires enregistrés.")).toBeVisible();
+
+    // … puis les horaires d'ouverture du salon, réclamés par le bandeau (sans eux : « Fermé », aucun créneau).
+    const bandeau = page.getByRole("status").filter({ hasText: "ne prend pas encore de réservations" });
+    await expect(bandeau).toContainText("pas d'horaires d'ouverture");
+    await bandeau.click();
+    await expect(page).toHaveURL(new RegExp(`/dashboard/${salonId}/horaires$`));
+    await page.getByRole("button", { name: /Ajouter une plage/ }).first().click();
+    await page.getByRole("button", { name: "Copier sur tous les jours" }).click();
+    await page.getByRole("button", { name: "Enregistrer les horaires" }).click();
+    // La page précédente (fiche du coiffeur) reste montée, masquée : on ne regarde que l'écran visible.
+    await expect(page.getByText("Horaires enregistrés.").filter({ visible: true })).toBeVisible();
+    await expect(bandeau).toHaveCount(0);
 
     // 4. La page publique est en ligne et propose des créneaux.
     const { data: salon } = await admin.from("salons").select("slug").eq("id", salonId).single();
@@ -97,8 +116,19 @@ test.describe("agenda du salon", () => {
     await nettoyer([salon, autre]);
   });
 
+  test("« Terminé » n'est proposé qu'une fois le rendez-vous commencé", async ({ page }) => {
+    const futur = jourSalon(2);
+    const { rdvId: futurId } = await creerRdv(salon, instantSalon(futur, "10:00"), { nom: "Awa Futur", telephone: "+22997000011" });
+    await seConnecter(page, salon.proprietaire);
+    await page.goto(`/dashboard/${salon.salonId}/agenda/${futurId}`);
+    await expect(page.getByRole("button", { name: "Annuler le rendez-vous" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Terminé", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Absent", exact: true })).toHaveCount(0);
+  });
+
   test("le propriétaire voit la réservation et la marque terminée", async ({ page }) => {
-    const jour = jourSalon(2);
+    // Rendez-vous d'hier : déjà passé, donc « Terminé » est proposé.
+    const jour = jourSalon(-1);
     await creerRdv(salon, instantSalon(jour, "14:00"), { nom: "Fatou Agenda", telephone: "+22997000010" });
 
     await seConnecter(page, salon.proprietaire);
@@ -145,6 +175,10 @@ test("un salon pas encore réservable le dit au client et explique au propriéta
     // Il ajoute un coiffeur pour ce service : il reste les horaires.
     await page.getByLabel("Nom", { exact: true }).fill("Koffi");
     await page.getByLabel(salon.service.nom).check();
+    // Proposé par défaut : reprendre les horaires du salon. Ici, il préfère les saisir lui-même.
+    const reprendre = page.getByLabel("Reprendre les horaires d'ouverture du salon");
+    await expect(reprendre).toBeChecked();
+    await reprendre.uncheck();
     await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Horaires de la semaine" })).toBeVisible();
     await expect(bandeau).toContainText("Vos coiffeurs n'ont pas d'horaires");

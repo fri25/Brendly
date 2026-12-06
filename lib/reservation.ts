@@ -149,14 +149,33 @@ type OptionsCreneaux = {
   exclureRdvId?: string;
 };
 
+type ResultatJour = { creneaux: Creneau[]; charge: Map<string, number> };
+
 /** Charge horaires, fermetures et occupations, puis calcule les créneaux publics. */
-async function creneauxDuJour(
+async function creneauxDuJour(admin: SupabaseClient, salon: SalonReservable, o: OptionsCreneaux): Promise<ResultatJour> {
+  const parJour = await creneauxDesJours(admin, salon, [o.date], o);
+  return parJour.get(o.date)!;
+}
+
+/**
+ * Même calcul sur plusieurs jours consécutifs, avec une seule série de requêtes
+ * (la bande des jours du parcours grise ceux qui n'ont aucun créneau).
+ */
+async function creneauxDesJours(
   admin: SupabaseClient,
   salon: SalonReservable,
-  o: OptionsCreneaux,
-): Promise<{ creneaux: Creneau[]; charge: Map<string, number> }> {
-  if (o.coiffeurIds.length === 0) return { creneaux: [], charge: new Map() };
-  const { debut, fin } = bornesJour(o.date, salon.fuseau_horaire);
+  dates: string[],
+  o: Omit<OptionsCreneaux, "date">,
+): Promise<Map<string, ResultatJour>> {
+  const resultat = new Map<string, ResultatJour>();
+  if (o.coiffeurIds.length === 0 || dates.length === 0) {
+    for (const date of dates) resultat.set(date, { creneaux: [], charge: new Map() });
+    return resultat;
+  }
+  const premier = dates[0];
+  const dernier = dates.at(-1)!;
+  const debut = bornesJour(premier, salon.fuseau_horaire).debut;
+  const fin = bornesJour(dernier, salon.fuseau_horaire).fin;
 
   let requeteRdv = admin
     .from("rendez_vous")
@@ -182,8 +201,8 @@ async function creneauxDuJour(
       .from("fermetures_salon")
       .select("date_debut, date_fin")
       .eq("salon_id", salon.id)
-      .lte("date_debut", o.date)
-      .gte("date_fin", o.date),
+      .lte("date_debut", dernier)
+      .gte("date_fin", premier),
   ]);
 
   const versPlage = (h: { jour_semaine: number; heure_debut: string; heure_fin: string }): Plage => ({
@@ -191,30 +210,39 @@ async function creneauxDuJour(
     debut: normaliserHeure(h.heure_debut),
     fin: normaliserHeure(h.heure_fin),
   });
+  const plagesSalon = (horairesSalon.data ?? []).map(versPlage);
+  const coiffeurs = o.coiffeurIds.map((id) => ({
+    id,
+    horaires: (horaires.data ?? []).filter((h) => h.coiffeur_id === id).map(versPlage),
+    occupations: [
+      ...(indispos.data ?? []).filter((i) => i.coiffeur_id === id),
+      ...(rdvs.data ?? []).filter((r) => r.coiffeur_id === id),
+    ],
+  }));
 
-  const charge = new Map<string, number>();
-  for (const r of rdvs.data ?? []) charge.set(r.coiffeur_id, (charge.get(r.coiffeur_id) ?? 0) + 1);
-
-  const creneaux = calculerCreneaux({
-    date: o.date,
-    fuseau: salon.fuseau_horaire,
-    dureeMin: o.dureeMin,
-    maintenant: o.maintenant,
-    delaiMinH: salon.delai_min_reservation_h,
-    delaiMaxJ: salon.delai_max_reservation_j,
-    horairesSalon: (horairesSalon.data ?? []).map(versPlage),
-    fermetures: fermetures.data ?? [],
-    coiffeurs: o.coiffeurIds.map((id) => ({
-      id,
-      horaires: (horaires.data ?? []).filter((h) => h.coiffeur_id === id).map(versPlage),
-      occupations: [
-        ...(indispos.data ?? []).filter((i) => i.coiffeur_id === id),
-        ...(rdvs.data ?? []).filter((r) => r.coiffeur_id === id),
-      ],
-    })),
-  });
-
-  return { creneaux, charge };
+  for (const date of dates) {
+    const bornes = bornesJour(date, salon.fuseau_horaire);
+    // Charge du jour : nombre de rendez-vous de chaque coiffeur ce jour-là (choix « sans préférence »).
+    const charge = new Map<string, number>();
+    for (const r of rdvs.data ?? []) {
+      if (new Date(r.debut) < bornes.fin && new Date(r.fin) > bornes.debut) {
+        charge.set(r.coiffeur_id, (charge.get(r.coiffeur_id) ?? 0) + 1);
+      }
+    }
+    const creneaux = calculerCreneaux({
+      date,
+      fuseau: salon.fuseau_horaire,
+      dureeMin: o.dureeMin,
+      maintenant: o.maintenant,
+      delaiMinH: salon.delai_min_reservation_h,
+      delaiMaxJ: salon.delai_max_reservation_j,
+      horairesSalon: plagesSalon,
+      fermetures: (fermetures.data ?? []).filter((f) => f.date_debut <= date && f.date_fin >= date),
+      coiffeurs,
+    });
+    resultat.set(date, { creneaux, charge });
+  }
+  return resultat;
 }
 
 /** La date demandée doit être entre aujourd'hui et aujourd'hui + délai max (dates locales). */
@@ -271,6 +299,41 @@ export async function rechercherCreneaux(
     maintenant,
   });
   return { ok: true, valeur: d.coiffeurId ? creneaux : choisirSansPreference(creneaux, charge) };
+}
+
+/** Nombre maximal de jours examinés en une demande de disponibilités. */
+export const JOURS_DISPONIBILITES_MAX = 31;
+
+/**
+ * Jours (dates locales) qui ont au moins un créneau libre, à partir de d.date et sur `nbJours` jours.
+ * Sert à griser les jours fermés ou complets dans la bande des jours.
+ */
+export async function rechercherJoursDisponibles(
+  admin: SupabaseClient,
+  d: DemandeCreneaux,
+  nbJours: number,
+  maintenant = new Date(),
+): Promise<Resultat<string[]>> {
+  const salon = await salonReservable(admin, d.slug);
+  if (!salon) return echec("salon_indisponible");
+  const dates = Array.from({ length: Math.min(Math.max(nbJours, 1), JOURS_DISPONIBILITES_MAX) }, (_, i) =>
+    format(addDays(parseISO(d.date), i), "yyyy-MM-dd"),
+  ).filter((date) => dateDansLaFenetre(date, salon, maintenant));
+
+  let options: Omit<OptionsCreneaux, "date">;
+  if (d.token) {
+    const rdv = await rdvActifParToken(admin, salon.id, d.token);
+    if (!rdv) return echec("rdv_introuvable");
+    options = { dureeMin: dureeEnMinutes(rdv), coiffeurIds: [rdv.coiffeur_id], maintenant, exclureRdvId: rdv.id };
+  } else {
+    const prestation = await resoudrePrestation(admin, salon.id, d.serviceId, d.modeleId);
+    if (!prestation) return echec("prestation_inconnue");
+    if (d.coiffeurId && !prestation.coiffeursEligibles.includes(d.coiffeurId)) return echec("coiffeur_inconnu");
+    options = { dureeMin: prestation.dureeMin, coiffeurIds: d.coiffeurId ? [d.coiffeurId] : prestation.coiffeursEligibles, maintenant };
+  }
+
+  const parJour = await creneauxDesJours(admin, salon, dates, options);
+  return { ok: true, valeur: dates.filter((date) => (parJour.get(date)?.creneaux.length ?? 0) > 0) };
 }
 
 // =============================================================================
@@ -340,6 +403,8 @@ export async function creerReservation(
   // Fiche client (propre au salon), identifiée par le numéro.
   const client = await trouverOuCreerClient(admin, salon.id, d, maintenant);
   if (!client) return echec("erreur");
+  // Numéro non vérifié (pas encore de code SMS) : seul un client déjà venu est confirmé d'office.
+  const connu = await clientConnu(admin, salon.id, client);
 
   const { count: aVenir } = await admin
     .from("rendez_vous")
@@ -350,7 +415,7 @@ export async function creerReservation(
     .gt("debut", maintenant.toISOString());
   if ((aVenir ?? 0) >= LIMITE_RDV_A_VENIR_PAR_NUMERO) return echec("trop_de_rendez_vous");
 
-  const statut = salon.confirmation_auto ? "confirme" : "en_attente";
+  const statut = salon.confirmation_auto && connu ? "confirme" : "en_attente";
   const { data: rdv, error } = await admin
     .from("rendez_vous")
     .insert({
@@ -372,6 +437,21 @@ export async function creerReservation(
     ok: true,
     valeur: { id: rdv.id, token: rdv.token_public, statut: rdv.statut, debut: rdv.debut, fin: rdv.fin },
   };
+}
+
+/**
+ * Client « connu » du salon : il est déjà venu (rendez-vous terminé) ou le salon
+ * lui a lui-même pris un rendez-vous. Un numéro inconnu peut être faux : ses
+ * réservations restent en attente jusqu'à la confirmation du salon.
+ */
+async function clientConnu(admin: SupabaseClient, salonId: string, clientId: string): Promise<boolean> {
+  const { count } = await admin
+    .from("rendez_vous")
+    .select("id", { count: "exact", head: true })
+    .eq("salon_id", salonId)
+    .eq("client_id", clientId)
+    .or("statut.eq.termine,origine.eq.salon");
+  return (count ?? 0) > 0;
 }
 
 /**

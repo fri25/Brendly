@@ -19,7 +19,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ slug: stri
     name: salon.nom,
     // L'écran d'accueil tronque au-delà d'une douzaine de caractères.
     short_name: salon.nom.length > 12 ? `${salon.nom.slice(0, 11).trimEnd()}…` : salon.nom,
-    description: salon.description ?? `${salon.nom} : réservez en ligne.`,
+    description: salon.description ?? `${salon.nom} : prestations, prix et rendez-vous.`,
     lang: "fr",
     start_url: racine,
     scope: racine,

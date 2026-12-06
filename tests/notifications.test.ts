@@ -144,6 +144,14 @@ describe("notifierRdv", () => {
     expect(data).toEqual({ statut: "ignore", erreur: "Pas de consentement SMS du client" });
   });
 
+  it("sans fournisseur SMS, le message est marqué non envoyé (pas « envoyé »)", async () => {
+    const r = await rdv(110);
+    // Ni faux SMS ni Gmail : le mode journal par défaut s'applique.
+    expect(await notifierRdv(admin, r.id, "client", "confirmation", undefined, null)).toBe("ignore");
+    const { data } = await admin.from("notifications").select("statut, erreur").eq("rendez_vous_id", r.id).single();
+    expect(data).toEqual({ statut: "ignore", erreur: "Aucun fournisseur SMS : message non envoyé" });
+  });
+
   it("envoie une seule fois le même message, même lancé deux fois en même temps", async () => {
     const r = await rdv(100);
     const resultats = await Promise.all([

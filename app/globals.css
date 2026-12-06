@@ -1,33 +1,46 @@
 @import "tailwindcss";
 
-/* Tons éditoriaux : ivoire, sable, encre. La couleur « marque » est celle de
-   Brendly dans le dashboard ; sur les pages publiques d'un salon, .cadre-salon
-   la remplace par la couleur choisie par le salon (lib/couleurs.ts). */
+/* Charte graphique Brendly (LIVRABLES/Palette de couleur.jpg) : violet #2D026A,
+   orange #FEA52B, lavande #F6F5FF (fond) et noir violacé #05000C (texte). La couleur « marque » est celle
+   de Brendly dans le dashboard ; sur les pages publiques d'un salon, .cadre-salon
+   la remplace par la couleur choisie par le salon (lib/couleurs.ts).
+   L'orange ne sert qu'en touche décorative ou sur fond violet : en texte sur
+   fond clair, son contraste (2:1) est insuffisant. */
 :root {
-  --fond: #faf7f2;
+  --fond: #f6f5ff;
   --surface: #ffffff;
-  --sable: #f1ebe2;
-  --texte: #1a1714;
-  --attenue: #6b6259;
-  --bordure: #e6dfd5;
-  --marque: #a61e4d;
-  --marque-fonce: #861a3f;
-  --marque-texte: #a61e4d;
+  --sable: #ecebfb;
+  --texte: #05000c;
+  --attenue: #5c5675;
+  --bordure: #e1def2;
+  /* Contour des champs : 3:1 minimum sur fond blanc et clair (WCAG 1.4.11). */
+  --bordure-champ: #847b98;
+  --marque: #2d026a;
+  --marque-fonce: #1f004b;
+  --marque-texte: #2d026a;
+  --or: #fea52b;
+  /* Logo : violet sur fond clair, blanc sur fond sombre (déclinaisons de la charte). */
+  --logo: #2d026a;
   --erreur: #b42318;
   --succes: #067647;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fond: #12100e;
-    --surface: #1c1916;
-    --sable: #24201c;
-    --texte: #f2ede6;
-    --attenue: #a89f94;
-    --bordure: #2e2924;
-    --marque: #c92a60;
-    --marque-fonce: #a61e4d;
-    --marque-texte: #f27aa0;
+    --fond: #05000c;
+    --surface: #120b20;
+    --sable: #1c1430;
+    --texte: #f1eef8;
+    /* ≥ 8:1 sur les cartes : lisible sur téléphone en plein soleil (audit). */
+    --attenue: #bcb3cf;
+    --bordure: #2c2342;
+    --bordure-champ: #7c7296;
+    /* Le violet du logo est trop sombre sur fond noir : ton plus lumineux. */
+    --marque: #6a3fd0;
+    --marque-fonce: #5530b0;
+    --marque-texte: #b9a2f7;
+    --or: #fea52b;
+    --logo: #ffffff;
     --erreur: #f97066;
     --succes: #47cd89;
   }
@@ -54,10 +67,14 @@
   --color-texte: var(--texte);
   --color-attenue: var(--attenue);
   --color-bordure: var(--bordure);
+  --color-bordure-champ: var(--bordure-champ);
   --color-marque: var(--marque);
   --color-marque-fonce: var(--marque-fonce);
   /* Texte coloré : lisible sur fond clair comme sombre (≥ 4,5:1). */
   --color-accent: var(--marque-texte);
+  /* Orange du logo : décor uniquement (pastilles, filets, texte sur violet). */
+  --color-or: var(--or);
+  --color-logo: var(--logo);
   --color-erreur: var(--erreur);
   --color-succes: var(--succes);
   --font-sans: var(--font-geist-sans);
@@ -69,7 +86,39 @@ body {
   color: var(--texte);
 }
 
+/* Animations réduites à la demande du système (vestibulaire, économie d'énergie). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Liste repliable des prestations : pas de triangle natif. */
 summary::-webkit-details-marker {
   display: none;
+}
+
+/* Pages légales (app/(legal)) : hiérarchie typographique sans composant dédié. */
+.texte-legal h1 {
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.texte-legal h2 {
+  margin-top: 1.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.texte-legal ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.texte-legal a {
+  color: var(--marque-texte);
+  text-decoration: underline;
 }

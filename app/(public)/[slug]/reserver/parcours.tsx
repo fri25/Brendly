@@ -1,56 +1,148 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
 import { ChoixCreneau, type CreneauApi } from "@/components/choix-creneau";
+import { IconeCoche, IconeGroupe, IconeHorloge } from "@/components/icones";
 import { Alerte, Bouton, CaseACocher, Champ } from "@/components/ui";
 import { formaterDuree, formaterPrix } from "@/lib/format";
+import { urlPhoto } from "@/lib/photos";
 import { formaterTelephone, lienWhatsApp } from "@/lib/telephone";
 import { t } from "@/lib/textes";
+import { grouperParCategorie } from "@/lib/categories";
 import type { Vitrine } from "@/lib/vitrine";
 
 const tp = t.parcours;
+const NB_ETAPES = 4;
 
-/** Étape du parcours : résumé une fois validée, contenu tant qu'elle est en cours. */
+/** Barre d'avancement : un segment par étape, rempli jusqu'à l'étape en cours. */
+function Progression({ etape }: { etape: number }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium text-attenue">{tp.progression(etape, NB_ETAPES)}</p>
+      <div className="flex gap-1.5" aria-hidden>
+        {Array.from({ length: NB_ETAPES }, (_, i) => (
+          <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i < etape ? "bg-marque" : "bg-bordure"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type EtatEtape = "faite" | "ouverte" | "a-venir";
+
+/**
+ * Une étape du parcours. Faite : son résumé et « Modifier ». Ouverte : son contenu.
+ * À venir : seulement son titre, pour que le client voie tout le chemin dès le départ.
+ */
 function Etape({
   numero,
   titre,
+  etat,
   resume,
-  ouverte,
   onModifier,
   children,
 }: {
   numero: number;
   titre: string;
+  etat: EtatEtape;
   resume?: ReactNode;
-  ouverte: boolean;
   onModifier?: () => void;
   children?: ReactNode;
 }) {
+  const pastille = {
+    faite: "bg-marque/10 text-accent",
+    ouverte: "bg-marque text-white",
+    "a-venir": "bg-sable text-attenue",
+  }[etat];
+
   return (
     <section
-      className={`flex flex-col gap-3 rounded-2xl border bg-surface p-4 ${ouverte ? "border-marque/40 shadow-sm" : "border-bordure"}`}
-      aria-current={ouverte ? "step" : undefined}
+      aria-current={etat === "ouverte" ? "step" : undefined}
+      className={`flex flex-col rounded-2xl border bg-surface transition ${
+        etat === "ouverte" ? "gap-4 border-marque/40 p-5 shadow-sm sm:p-6" : "border-bordure px-5 py-4 sm:px-6"
+      } ${etat === "a-venir" ? "opacity-60" : ""}`}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2.5 font-display text-lg">
-          <span
-            className={`flex size-7 items-center justify-center rounded-full font-sans text-sm font-semibold ${ouverte ? "bg-marque text-white" : "bg-sable text-attenue"}`}
+      <div className="flex items-center gap-3">
+        <span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${pastille}`}>
+          {etat === "faite" ? <IconeCoche width={16} height={16} strokeWidth={2.4} /> : numero}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h2 className={etat === "faite" ? "text-xs font-semibold uppercase tracking-wide text-attenue" : "font-display text-lg leading-tight"}>
+            {titre}
+          </h2>
+          {etat === "faite" && resume && <div className="truncate text-sm text-texte">{resume}</div>}
+        </div>
+        {etat === "faite" && onModifier && (
+          <button
+            type="button"
+            onClick={onModifier}
+            className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-accent hover:bg-marque/10"
           >
-            {numero}
-          </span>
-          {titre}
-        </h2>
-        {!ouverte && resume && onModifier && (
-          <button type="button" onClick={onModifier} className="text-sm font-semibold text-accent hover:underline">
             {tp.modifier}
           </button>
         )}
       </div>
-      {ouverte ? children : resume && <div className="text-sm text-attenue">{resume}</div>}
+      {etat === "ouverte" && children}
     </section>
+  );
+}
+
+/** Pastille ronde : photo du coiffeur, sinon son initiale (ou une icône pour « sans préférence »). */
+function Avatar({ nom, photo, sansPreference = false }: { nom: string; photo?: string | null; sansPreference?: boolean }) {
+  const url = urlPhoto(photo);
+  if (url) {
+    return <Image src={url} alt="" width={44} height={44} sizes="44px" className="size-11 shrink-0 rounded-full object-cover" />;
+  }
+  return (
+    <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-sable font-display text-lg text-accent">
+      {sansPreference ? <IconeGroupe /> : nom.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+const styleChoix =
+  "flex w-full items-center gap-3 rounded-xl border border-bordure bg-surface px-4 py-3 text-left transition hover:border-marque hover:bg-marque/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-marque/40";
+
+/** Ce que le client a choisi jusqu'ici. Colonne latérale sur grand écran, en tête de l'étape 4 sur mobile. */
+function Recapitulatif({
+  prestation,
+  duree,
+  prix,
+  coiffeur,
+  quand,
+}: {
+  prestation: string | null;
+  duree: string | null;
+  prix: string | null;
+  coiffeur: string | null;
+  quand: string | null;
+}) {
+  const lignes: [string, string | null][] = [
+    [tp.etapePrestation, prestation],
+    [tp.duree, duree],
+    [tp.etapeCoiffeur, coiffeur],
+    [tp.etapeCreneau, quand],
+  ];
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-bordure bg-surface p-5 shadow-sm">
+      <h2 className="font-display text-lg">{tp.recapitulatif}</h2>
+      <dl className="flex flex-col gap-3 text-sm">
+        {lignes.map(([libelle, valeur]) => (
+          <div key={libelle} className="flex flex-col gap-0.5">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-attenue">{libelle}</dt>
+            <dd className={valeur ? "font-medium first-letter:uppercase" : "text-attenue"}>{valeur ?? tp.aChoisir}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex items-baseline justify-between gap-3 border-t border-bordure pt-4">
+        <span className="text-sm font-medium text-attenue">{tp.prix}</span>
+        <span className="text-xl font-bold">{prix ?? "—"}</span>
+      </div>
+    </div>
   );
 }
 
@@ -84,15 +176,29 @@ export function ParcoursReservation({
   const [envoi, setEnvoi] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
+  // Créneau plus proche que le délai d'annulation : le client doit le savoir avant de confirmer.
+  const [nonModifiable, setNonModifiable] = useState(false);
 
   const service = services.find((s) => s.id === serviceId) ?? null;
   const modele = modeles.find((m) => m.id === modeleId) ?? null;
-  const reservables = services.filter((s) => coiffeursParService[s.id]?.length);
+  // Sans horaires d'ouverture, aucun créneau possible (lib/creneaux.ts) : on oriente vers le contact direct.
+  const reservables = vitrine.horaires.length ? services.filter((s) => coiffeursParService[s.id]?.length) : [];
+  const categories = grouperParCategorie(reservables, salon.ordre_categories, t.services.sansCategorie);
   const eligibles = coiffeurs.filter((c) => serviceId && coiffeursParService[serviceId]?.includes(c.id));
   const prix = modele?.prix ?? service?.prix ?? null;
   const duree = modele?.duree_min ?? service?.duree_min ?? null;
   const nomCoiffeur = (id: string | null | undefined) => coiffeurs.find((c) => c.id === id)?.nom ?? tp.sansPreference;
   const heure = (iso: string) => formatInTimeZone(iso, salon.fuseau_horaire, "EEEE d MMMM 'à' HH:mm", { locale: fr });
+
+  const etat = (n: number): EtatEtape => (n === etape ? "ouverte" : n < etape ? "faite" : "a-venir");
+  const nomPrestation = service ? (modele ? modele.titre : service.nom) : null;
+  const recap = {
+    prestation: nomPrestation,
+    duree: duree ? formaterDuree(duree) : null,
+    prix: service ? formaterPrix(prix, salon.devise) : null,
+    coiffeur: coiffeurId !== undefined ? nomCoiffeur(coiffeurId) : null,
+    quand: creneau ? heure(creneau.debut) : null,
+  };
 
   function choisirService(id: string) {
     setServiceId(id);
@@ -134,7 +240,8 @@ export function ParcoursReservation({
       });
       const corps = await reponse.json();
       if (reponse.ok) {
-        router.push(`/${salon.slug}/rdv/${corps.token}`);
+        // « nouveau » : la page du rendez-vous affiche le bandeau de confirmation une seule fois.
+        router.push(`/${salon.slug}/rdv/${corps.token}?nouveau=1`);
         return;
       }
       if (reponse.status === 409) {
@@ -143,8 +250,15 @@ export function ParcoursReservation({
         setVersion((v) => v + 1);
         setEtape(3);
       }
-      setErreurs(corps.erreurs ?? {});
-      setMessage(corps.erreur ?? t.commun.erreur);
+      const champs: Record<string, string> = corps.erreurs ?? {};
+      setErreurs(champs);
+      if (Object.keys(champs).length > 0) {
+        // Erreurs sous les champs : pas de message général en plus, on amène le client au premier champ fautif.
+        const premier = ["nom", "telephone", "email"].find((n) => champs[n]);
+        if (premier) requestAnimationFrame(() => document.getElementsByName(premier)[0]?.focus());
+      } else {
+        setMessage(corps.erreur ?? t.commun.erreur);
+      }
     } catch {
       setMessage(t.commun.erreur);
     }
@@ -155,101 +269,104 @@ export function ParcoursReservation({
   if (coiffeurId) requete.coiffeur = coiffeurId;
 
   return (
-    <div className="flex flex-col gap-3">
-      {message && etape !== 4 && <Alerte type="erreur">{message}</Alerte>}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-10">
+      <div className="flex flex-col gap-3">
+        <Progression etape={etape} />
+        {message && etape !== 4 && <Alerte type="erreur">{message}</Alerte>}
 
-      <Etape
-        numero={1}
-        titre={tp.etapePrestation}
-        ouverte={etape === 1}
-        onModifier={() => setEtape(1)}
-        resume={
-          service && (
-            <>
-              <span className="font-medium text-texte">{modele ? modele.titre : service.nom}</span>
-              {" · "}
-              {[formaterDuree(duree), formaterPrix(prix, salon.devise)].filter(Boolean).join(" · ")}
-            </>
-          )
-        }
-      >
-        {reservables.length === 0 ? (
-          // Salon pas encore configuré pour la réservation en ligne : on oriente vers le contact direct.
-          <div className="flex flex-col gap-3 text-sm">
-            <p className="text-attenue">{t.vitrine.pasDeReservation}</p>
-            {salon.telephone && (
-              <a href={`tel:${salon.telephone}`} className="font-semibold text-accent hover:underline">
-                {t.vitrine.actionAppeler} · {formaterTelephone(salon.telephone)}
-              </a>
-            )}
-            {salon.whatsapp && (
-              <a
-                href={lienWhatsApp(salon.whatsapp, t.vitrine.messageWhatsApp(salon.nom))}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-accent hover:underline"
-              >
-                {t.vitrine.actionWhatsApp} · {formaterTelephone(salon.whatsapp)}
-              </a>
-            )}
-          </div>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {reservables.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  onClick={() => choisirService(s.id)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-bordure px-4 py-3 text-left hover:border-marque"
-                >
-                  <span className="flex flex-col">
-                    <span className="font-medium">{s.nom}</span>
-                    <span className="text-sm text-attenue">{formaterDuree(s.duree_min)}</span>
-                  </span>
-                  <span className="shrink-0 font-semibold">{formaterPrix(s.prix, salon.devise)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Etape>
-
-      {etape >= 2 && (
         <Etape
-          numero={2}
-          titre={tp.etapeCoiffeur}
-          ouverte={etape === 2}
-          onModifier={() => setEtape(2)}
-          resume={coiffeurId !== undefined && nomCoiffeur(coiffeurId)}
+          numero={1}
+          titre={tp.etapePrestation}
+          etat={etat(1)}
+          onModifier={() => setEtape(1)}
+          resume={
+            nomPrestation && (
+              <>
+                <span className="font-medium">{nomPrestation}</span>
+                <span className="text-attenue"> · {[recap.duree, recap.prix].filter(Boolean).join(" · ")}</span>
+              </>
+            )
+          }
         >
+          {reservables.length === 0 ? (
+            // Salon pas encore configuré pour la réservation en ligne : on oriente vers le contact direct.
+            <div className="flex flex-col gap-3 text-sm">
+              <p className="text-attenue">{t.vitrine.pasDeReservation}</p>
+              {salon.telephone && (
+                <a href={`tel:${salon.telephone}`} className="font-semibold text-accent hover:underline">
+                  {t.vitrine.actionAppeler} · {formaterTelephone(salon.telephone)}
+                </a>
+              )}
+              {salon.whatsapp && (
+                <a
+                  href={lienWhatsApp(salon.whatsapp, t.vitrine.messageWhatsApp(salon.nom))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-accent hover:underline"
+                >
+                  {t.vitrine.actionWhatsApp} · {formaterTelephone(salon.whatsapp)}
+                </a>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-5">
+              {categories.map(([categorie, liste]) => (
+                <div key={categorie} className="flex flex-col gap-2">
+                  {categories.length > 1 && (
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-attenue">{categorie}</h3>
+                  )}
+                  <ul className="flex flex-col gap-2">
+                    {liste.map((s) => (
+                      <li key={s.id}>
+                        <button type="button" onClick={() => choisirService(s.id)} className={styleChoix}>
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="font-medium">{s.nom}</span>
+                            {s.description && <span className="line-clamp-1 text-sm text-attenue">{s.description}</span>}
+                            <span className="flex items-center gap-1 text-sm text-attenue">
+                              <IconeHorloge width={14} height={14} />
+                              {formaterDuree(s.duree_min)}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-semibold">{formaterPrix(s.prix, salon.devise)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </Etape>
+
+        <Etape numero={2} titre={tp.etapeCoiffeur} etat={etat(2)} onModifier={() => setEtape(2)} resume={recap.coiffeur}>
           {eligibles.length === 0 ? (
             <p className="text-sm text-attenue">{tp.aucunCoiffeur}</p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {[{ id: null, nom: tp.sansPreference, aide: tp.sansPreferenceAide }, ...eligibles.map((c) => ({ id: c.id, nom: c.nom, aide: c.specialites.join(" · ") }))].map((c) => (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {[
+                { id: null, nom: tp.sansPreference, aide: tp.sansPreferenceAide, photo: null },
+                ...eligibles.map((c) => ({ id: c.id, nom: c.nom, aide: c.specialites.join(" · "), photo: c.photo_url })),
+              ].map((c) => (
                 <li key={c.id ?? "sans"}>
-                  <button
-                    type="button"
-                    onClick={() => choisirCoiffeur(c.id)}
-                    className="flex w-full flex-col rounded-xl border border-bordure px-4 py-3 text-left hover:border-marque"
-                  >
-                    <span className="font-medium">{c.nom}</span>
-                    {c.aide && <span className="text-sm text-attenue">{c.aide}</span>}
+                  <button type="button" onClick={() => choisirCoiffeur(c.id)} className={`${styleChoix} h-full`}>
+                    <Avatar nom={c.nom} photo={c.photo} sansPreference={c.id === null} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="font-medium">{c.nom}</span>
+                      {c.aide && <span className="line-clamp-2 text-sm text-attenue">{c.aide}</span>}
+                    </span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
         </Etape>
-      )}
 
-      {etape >= 3 && (
         <Etape
           numero={3}
           titre={tp.etapeCreneau}
-          ouverte={etape === 3}
+          etat={etat(3)}
           onModifier={() => setEtape(3)}
-          resume={creneau && <span className="first-letter:uppercase">{heure(creneau.debut)}</span>}
+          resume={recap.quand && <span className="first-letter:uppercase">{recap.quand}</span>}
         >
           <ChoixCreneau
             slug={salon.slug}
@@ -261,25 +378,26 @@ export function ParcoursReservation({
             onChangerDate={() => setCreneau(null)}
             onChoisir={(c) => {
               setCreneau(c);
+              setNonModifiable(new Date(c.debut).getTime() - Date.now() < salon.delai_annulation_h * 3600_000);
               setJourChoisi(formatInTimeZone(c.debut, salon.fuseau_horaire, "yyyy-MM-dd"));
               setMessage(null);
               setEtape(4);
             }}
             version={version}
             dateInitiale={jourChoisi}
+            delaiModificationH={salon.delai_annulation_h}
           />
         </Etape>
-      )}
 
-      {etape === 4 && creneau && (
-        <Etape numero={4} titre={tp.etapeCoordonnees} ouverte>
-          <div className="flex flex-col gap-1 rounded-xl bg-sable px-4 py-3 text-sm">
+        <Etape numero={4} titre={tp.etapeCoordonnees} etat={creneau ? etat(4) : "a-venir"}>
+          {/* Sur grand écran, le récapitulatif est déjà dans la colonne de droite. */}
+          <div className="flex flex-col gap-1 rounded-xl bg-sable px-4 py-3 text-sm lg:hidden">
             <span className="flex justify-between gap-3">
-              <span className="font-display text-base">{modele ? modele.titre : service?.nom}</span>
-              <span className="shrink-0 font-semibold">{formaterPrix(prix, salon.devise)}</span>
+              <span className="font-display text-base">{nomPrestation}</span>
+              <span className="shrink-0 font-semibold">{recap.prix}</span>
             </span>
             <span className="first-letter:uppercase">
-              {heure(creneau.debut)}
+              {recap.quand}
               {coiffeurId && ` ${tp.avec} ${nomCoiffeur(coiffeurId)}`}
             </span>
           </div>
@@ -300,13 +418,29 @@ export function ParcoursReservation({
             {/* Consentement actif : jamais pré-coché. */}
             <CaseACocher label={tp.consentement} name="consentement" />
             {/* Règle d'annulation connue AVANT de confirmer. */}
-            <p className="text-sm text-attenue">{t.rdvClient.delai(salon.delai_annulation_h)}</p>
+            {nonModifiable ? (
+              <p role="note" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+                {tp.nonModifiableAlerte(salon.delai_annulation_h)}
+              </p>
+            ) : (
+              <p className="text-sm text-attenue">{t.rdvClient.delai(salon.delai_annulation_h)}</p>
+            )}
             <Bouton type="submit" disabled={envoi} className="rounded-full">
               {envoi ? t.commun.enCours : tp.confirmer}
             </Bouton>
+            <p className="text-xs text-attenue">
+              {tp.donnees(salon.nom)}{" "}
+              <a href="/confidentialite" target="_blank" className="underline hover:text-texte">
+                {tp.lienConfidentialite}
+              </a>
+            </p>
           </form>
         </Etape>
-      )}
+      </div>
+
+      <aside className="hidden lg:sticky lg:top-6 lg:block">
+        <Recapitulatif {...recap} />
+      </aside>
     </div>
   );
 }

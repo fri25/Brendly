@@ -12,9 +12,10 @@ const v = t.validation;
 // =============================================================================
 
 export const schemaInscription = z.object({
-  nom: z.string().trim().min(1, v.nomRequis).max(100),
+  nom: z.string().trim().min(2, v.nomCourt).max(100),
   email: z.string().trim().toLowerCase().pipe(z.email(v.emailInvalide)),
   motDePasse: z.string().min(8, v.motDePasseCourt).max(72),
+  cgu: z.literal(true, { error: v.cguRequises }),
 });
 
 export const schemaConnexion = z.object({
@@ -53,11 +54,17 @@ const texteFacultatif = (max: number) =>
     .max(max, v.texteTropLong)
     .transform((s) => (s === "" ? null : s));
 
-/** Nombre saisi en français : « 5 000 », « 2500,50 ». */
+/** Nombre saisi en français : « 5 000 », « 5.000 », « 2500,50 », « 5 000 F CFA ». */
 const nombreSaisi = z
   .string()
   .trim()
-  .transform((s) => s.replace(/[\s  ]/g, "").replace(",", "."));
+  .transform((s) => {
+    const sansDevise = s.replace(/\s*(f\s*cfa|fcfa|cfa|f|xof)\s*$/i, "");
+    const compact = sansDevise.replace(/\s/g, "");
+    // « 5.000 » ou « 15.000.000 » : points des milliers (le franc CFA n'a pas de centimes).
+    const sansPoints = /^\d{1,3}(\.\d{3})+$/.test(compact) ? compact.replaceAll(".", "") : compact;
+    return sansPoints.replace(",", ".");
+  });
 
 const prixObligatoire = nombreSaisi
   .refine((s) => s !== "" && Number.isFinite(Number(s)), v.prixInvalide)
@@ -180,6 +187,8 @@ export const schemaDemandeCreneaux = z
     coiffeur: idFacultatif,
     token: idFacultatif,
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** Avec `jours` : renvoie les jours qui ont au moins un créneau (à partir de `date`). */
+    jours: z.coerce.number().int().min(1).max(31).optional(),
   })
   .refine((d) => d.service || d.modele || d.token, { message: "service, modele ou token requis" });
 
@@ -190,7 +199,7 @@ export const schemaDemandeReservation = z
     modeleId: idFacultatif,
     coiffeurId: idFacultatif,
     debut: z.iso.datetime({ offset: true }),
-    nom: z.string().trim().min(1, v.nomRequis).max(100, v.texteTropLong),
+    nom: z.string().trim().min(2, v.nomCourt).max(100, v.texteTropLong),
     telephone: z
       .string()
       .max(30)
@@ -273,11 +282,38 @@ export const schemaPaiementAdmin = z.object({
   montant: prixObligatoire,
 });
 
+/** Moyens Mobile Money pour lesquels Brendly affiche un numéro de paiement. */
+export const MOYENS_MOBILE_MONEY = ["mtn_momo", "moov_money", "celtiis_cash"] as const;
+export type MoyenMobileMoney = (typeof MOYENS_MOBILE_MONEY)[number];
+export type ComptePaiement = { moyen: MoyenMobileMoney; numero: string; beneficiaire: string; ussd: string | null };
+
+/** Un compte Mobile Money saisi par le super-admin : tout vide = moyen non proposé. */
+export const schemaComptePaiement = z
+  .object({
+    moyen: z.enum(MOYENS_MOBILE_MONEY),
+    numero: z
+      .string()
+      .max(30)
+      .transform((s, ctx) => {
+        if (s.trim() === "") return null;
+        const n = normaliserTelephone(s);
+        if (!n) ctx.addIssue({ code: "custom", message: v.telephoneInvalide });
+        return n;
+      }),
+    beneficiaire: texteFacultatif(100),
+    ussd: texteFacultatif(60).refine((s) => s === null || /^[0-9*#]+$/.test(s), v.ussdInvalide),
+  })
+  .superRefine((c, ctx) => {
+    if (c.numero && !c.beneficiaire) ctx.addIssue({ code: "custom", path: ["beneficiaire"], message: v.beneficiaireRequis });
+    if (!c.numero && (c.beneficiaire || c.ussd)) ctx.addIssue({ code: "custom", path: ["numero"], message: v.telephoneInvalide });
+  });
+
 export const schemaParametres = z.object({
   prixMensuel: prixObligatoire,
   essaiJours: z.coerce.number().int().min(0).max(365),
   graceJours: z.coerce.number().int().min(0).max(60),
   instructionsPaiement: texteFacultatif(1000),
+  comptes: z.array(schemaComptePaiement),
 });
 
 export const schemaJoursOfferts = z.coerce.number().int().min(1).max(365);

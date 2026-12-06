@@ -5,6 +5,7 @@ import "server-only";
  * tâche planifiée nocturne. Client admin (service_role) : chaque fonction
  * filtre explicitement par salon / abonnement / paiement.
  */
+import type { ComptePaiement } from "@/lib/validation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   echeance,
@@ -23,12 +24,13 @@ export type Parametres = {
   essai_jours: number;
   grace_jours: number;
   instructions_paiement: string | null;
+  comptes_paiement: ComptePaiement[];
 };
 
 export async function lireParametres(client: SupabaseClient): Promise<Parametres> {
   const { data } = await client
     .from("parametres_plateforme")
-    .select("prix_mensuel, devise, essai_jours, grace_jours, instructions_paiement")
+    .select("prix_mensuel, devise, essai_jours, grace_jours, instructions_paiement, comptes_paiement")
     .single();
   return (data as Parametres | null) ?? {
     prix_mensuel: 15000,
@@ -36,6 +38,7 @@ export async function lireParametres(client: SupabaseClient): Promise<Parametres
     essai_jours: 30,
     grace_jours: 5,
     instructions_paiement: null,
+    comptes_paiement: [],
   };
 }
 

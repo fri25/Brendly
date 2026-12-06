@@ -13,6 +13,8 @@ import { normaliserTelephone } from "@/lib/telephone";
 const LUNDI = "2030-01-14";
 const FUSEAU = "Africa/Porto-Novo";
 const AVANT = new Date("2030-01-01T00:00:00Z");
+/** Salon ouvert toute la journée, tous les jours : seuls les horaires des coiffeurs comptent. */
+const TOUJOURS_OUVERT = Array.from({ length: 7 }, (_, jour) => ({ jour, debut: "00:00", fin: "23:59" }));
 
 function heures(params: Partial<ParametresCreneaux> & Pick<ParametresCreneaux, "coiffeurs">, fuseau = FUSEAU) {
   return calculerCreneaux({
@@ -20,7 +22,7 @@ function heures(params: Partial<ParametresCreneaux> & Pick<ParametresCreneaux, "
     fuseau,
     dureeMin: 60,
     maintenant: AVANT,
-    horairesSalon: [],
+    horairesSalon: TOUJOURS_OUVERT,
     fermetures: [],
     ...params,
   }).map((c) => `${c.coiffeurId}@${formatInTimeZone(c.debut, fuseau, "HH:mm")}`);
@@ -35,6 +37,10 @@ const awa = (occupations: ParametresCreneaux["coiffeurs"][number]["occupations"]
 describe("calculerCreneaux", () => {
   it("journée vide : créneaux toutes les 30 min, le dernier finit à la fermeture", () => {
     expect(heures({ coiffeurs: [awa()] })).toEqual(["awa@09:00", "awa@09:30", "awa@10:00", "awa@10:30", "awa@11:00"]);
+  });
+
+  it("salon sans aucun horaire d'ouverture : aucun créneau, même si le coiffeur travaille", () => {
+    expect(heures({ horairesSalon: [], coiffeurs: [awa()] })).toEqual([]);
   });
 
   it("aucun horaire ce jour-là : aucun créneau", () => {
@@ -107,7 +113,7 @@ describe("calculerCreneaux", () => {
       fuseau: "Europe/Paris",
       dureeMin: 60,
       maintenant: AVANT,
-      horairesSalon: [],
+      horairesSalon: TOUJOURS_OUVERT,
       fermetures: [],
       coiffeurs: [dimanche],
     });
@@ -124,7 +130,7 @@ describe("sans préférence", () => {
   it("attribue le coiffeur le moins chargé, un créneau par heure", () => {
     const coiffeurs = [awa(), { id: "binta", horaires: [{ jour: 1, debut: "09:00", fin: "11:00" }], occupations: [] }];
     const creneaux = calculerCreneaux({
-      date: LUNDI, fuseau: FUSEAU, dureeMin: 60, maintenant: AVANT, horairesSalon: [], fermetures: [], coiffeurs,
+      date: LUNDI, fuseau: FUSEAU, dureeMin: 60, maintenant: AVANT, horairesSalon: TOUJOURS_OUVERT, fermetures: [], coiffeurs,
     });
     const choisis = choisirSansPreference(creneaux, new Map([["awa", 3], ["binta", 1]]));
     expect(choisis.map((c) => `${c.coiffeurId}@${formatInTimeZone(c.debut, FUSEAU, "HH:mm")}`)).toEqual([

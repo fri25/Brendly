@@ -73,6 +73,11 @@ export async function creerProprietaire(lettre: string, heureRdv: number): Promi
     .single();
   if (eSalon) throw eSalon;
   const salonId = salon.id as string;
+  // Ouvert toute la journée, tous les jours : ce sont les horaires des coiffeurs qui comptent dans les tests.
+  await admin
+    .from("horaires_salon")
+    .insert(Array.from({ length: 7 }, (_, jour) => ({ salon_id: salonId, jour_semaine: jour, heure_debut: "00:00", heure_fin: "23:59" })))
+    .throwOnError();
 
   const { data: coiffeur } = await admin
     .from("coiffeurs").insert({ salon_id: salonId, nom: `Coiffeur ${lettre}` })

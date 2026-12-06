@@ -65,7 +65,7 @@ export default async function PageAgenda({ params, searchParams }: Props) {
     .order("debut");
   if (coiffeurFiltre) requeteRdv = requeteRdv.eq("coiffeur_id", coiffeurFiltre);
 
-  const [{ data: rdvs }, { data: indispos }, { data: horaires }, { data: fermetures }] = await Promise.all([
+  const [{ data: rdvs }, { data: indispos }, { data: horaires }, { data: fermetures }, demandes] = await Promise.all([
     requeteRdv.returns<Rdv[]>(),
     idsCoiffeurs.length
       ? supabase
@@ -91,7 +91,21 @@ export default async function PageAgenda({ params, searchParams }: Props) {
       .eq("salon_id", salon.id)
       .lte("date_debut", jours.at(-1)!)
       .gte("date_fin", jours[0]),
+    // Demandes en ligne à confirmer, quel que soit le jour affiché : sinon l'agenda du jour
+    // peut afficher « Aucun rendez-vous » alors qu'un client attend une réponse pour demain.
+    estCoiffeur
+      ? Promise.resolve({ data: [] as { debut: string }[], count: 0 })
+      : supabase
+          .from("rendez_vous")
+          .select("debut", { count: "exact" })
+          .eq("salon_id", salon.id)
+          .eq("statut", "en_attente")
+          .gte("debut", new Date().toISOString())
+          .order("debut")
+          .limit(1),
   ]);
+  const nbDemandes = demandes.count ?? 0;
+  const premiereDemande = demandes.data?.[0]?.debut as string | undefined;
 
   const heure = (iso: string) => formatInTimeZone(iso, fuseau, "HH:mm");
   const jourLocal = (iso: string) => formatInTimeZone(iso, fuseau, "yyyy-MM-dd");
@@ -122,6 +136,22 @@ export default async function PageAgenda({ params, searchParams }: Props) {
         titre={estCoiffeur ? t.nav.monPlanning : t.agenda.titre}
         action={estCoiffeur ? undefined : <LienBouton href={`${base}/nouveau?date=${date}`}>+ {t.agenda.nouveau}</LienBouton>}
       />
+
+      {nbDemandes > 0 && premiereDemande && (
+        <Link
+          href={lien({ date: formatInTimeZone(premiereDemande, fuseau, "yyyy-MM-dd"), coiffeur: null })}
+          className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm font-semibold"
+        >
+          <span>
+            {t.agenda.demandesAConfirmer(nbDemandes)}
+            <span className="font-normal text-attenue">
+              {" · "}
+              {t.agenda.prochaineDemande(formatInTimeZone(premiereDemande, fuseau, "EEEE d MMMM 'à' HH:mm", { locale: fr }))}
+            </span>
+          </span>
+          <span aria-hidden>→</span>
+        </Link>
+      )}
 
       {/* Navigation : vue, période, coiffeur. Tout passe par l'URL (partageable, bouton retour). */}
       <div className="flex flex-col gap-3">

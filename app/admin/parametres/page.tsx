@@ -19,7 +19,7 @@ export default async function PageAdminParametres() {
       <Carte>
         <FormulaireParametres
           action={enregistrerParametresAction}
-          valeurs={{ prix: p.prix_mensuel, essai: p.essai_jours, grace: p.grace_jours, instructions: p.instructions_paiement }}
+          valeurs={{ prix: p.prix_mensuel, essai: p.essai_jours, grace: p.grace_jours, instructions: p.instructions_paiement, comptes: p.comptes_paiement }}
         />
       </Carte>
     </>

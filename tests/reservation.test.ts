@@ -12,6 +12,7 @@ import {
   deplacerParToken,
   rdvParToken,
   rechercherCreneaux,
+  rechercherJoursDisponibles,
   type DemandeReservation,
 } from "@/lib/reservation";
 import { admin, creerProprietaire, nettoyer, type Proprietaire } from "./aide-supabase";
@@ -94,15 +95,31 @@ describe("recherche de créneaux", () => {
     const r = await rechercherCreneaux(admin, { slug: A.slug, serviceId: null, modeleId: modele!.id, coiffeurId: A.coiffeurId, date: "2030-01-14" }, MAINTENANT);
     expect(r.ok && r.valeur.map((c) => local(c.debut))).toEqual(["Mon 09:00", "Mon 09:30"]);
   });
+
+  it("jours disponibles : seuls les jours travaillés, cohérents avec la recherche jour par jour", async () => {
+    const base = { slug: A.slug, serviceId: A.serviceId, modeleId: null, coiffeurId: null };
+    // Du dimanche 13 au samedi 19 janvier 2030 : le coiffeur travaille lundi, mercredi et vendredi.
+    const r = await rechercherJoursDisponibles(admin, { ...base, date: "2030-01-13" }, 7, MAINTENANT);
+    expect(r).toEqual({ ok: true, valeur: ["2030-01-14", "2030-01-16", "2030-01-18"] });
+
+    for (const date of ["2030-01-13", "2030-01-14", "2030-01-15", "2030-01-16", "2030-01-17", "2030-01-18", "2030-01-19"]) {
+      const jour = await rechercherCreneaux(admin, { ...base, date }, MAINTENANT);
+      expect(jour.ok && jour.valeur.length > 0).toBe(r.ok && r.valeur.includes(date));
+    }
+
+    // Coiffeur qui ne travaille que le lundi.
+    const seule = await rechercherJoursDisponibles(admin, { ...base, coiffeurId: binta, date: "2030-01-13" }, 7, MAINTENANT);
+    expect(seule).toEqual({ ok: true, valeur: ["2030-01-14"] });
+  });
 });
 
 describe("création d'une réservation", () => {
-  it("crée un rendez-vous confirmé et une fiche client avec consentement", async () => {
+  it("nouveau numéro : rendez-vous en attente (numéro non vérifié) et fiche client avec consentement", async () => {
     const d = demande({ coiffeurId: A.coiffeurId });
     const r = await creerReservation(admin, d, ip(), MAINTENANT);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.valeur.statut).toBe("confirme");
+    expect(r.valeur.statut).toBe("en_attente");
 
     const { data: client } = await admin.from("clients").select("nom, consentement_sms").eq("salon_id", A.salonId).eq("telephone", d.telephone).single();
     expect(client).toEqual({ nom: "Fatou", consentement_sms: true });
@@ -132,6 +149,18 @@ describe("création d'une réservation", () => {
   it("refuse un horaire hors des plages du coiffeur", async () => {
     const r = await creerReservation(admin, demande({ coiffeurId: A.coiffeurId, debut: "2030-01-14T12:00:00Z" }), ip(), MAINTENANT);
     expect(r).toEqual({ ok: false, erreur: "creneau_indisponible" });
+  });
+
+  it("client déjà venu (rendez-vous terminé) : confirmé automatiquement", async () => {
+    const telephone = `+2290${Math.floor(Math.random() * 1e9)}`;
+    const { data: c } = await admin.from("clients").insert({ salon_id: A.salonId, nom: "Habituée", telephone }).select("id").single().throwOnError();
+    const passe = new Date("2029-12-01T09:00:00Z");
+    await admin.from("rendez_vous").insert({
+      salon_id: A.salonId, client_id: c!.id, coiffeur_id: A.coiffeurId, service_id: A.serviceId,
+      debut: passe.toISOString(), fin: new Date(passe.getTime() + 3600_000).toISOString(), statut: "termine",
+    }).throwOnError();
+    const r = await creerReservation(admin, demande({ coiffeurId: A.coiffeurId, debut: "2030-01-16T15:00:00Z", telephone }), ip(), MAINTENANT);
+    expect(r.ok && r.valeur.statut).toBe("confirme");
   });
 
   it("validation manuelle : le rendez-vous est en attente", async () => {

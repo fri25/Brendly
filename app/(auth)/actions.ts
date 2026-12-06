@@ -23,6 +23,7 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
     nom: String(formData.get("nom") ?? ""),
     email: String(formData.get("email") ?? ""),
     motDePasse: String(formData.get("motDePasse") ?? ""),
+    cgu: formData.get("cgu") === "on",
   };
   const valeurs = { nom: brut.nom, email: brut.email };
   const suite = formData.get("suite") ? cheminSur(formData.get("suite")) : null;
@@ -35,10 +36,11 @@ export async function inscrire(_: EtatFormulaire, formData: FormData): Promise<E
     email: res.data.email,
     password: res.data.motDePasse,
     options: {
-      // Seul le nom est transmis ; le rôle est fixé en base (trigger creer_profile).
-      data: { nom: res.data.nom },
+      // Seuls le nom et la date d'acceptation des CGU sont transmis ; le rôle est fixé en base (trigger creer_profile).
+      data: { nom: res.data.nom, cgu_acceptees_le: new Date().toISOString() },
       // Après confirmation de l'email, on reprend là où l'utilisateur allait (ex. une invitation).
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/connexion${suite ? `?suite=${encodeURIComponent(suite)}` : ""}`,
+      // Le lien de l'email (supabase/templates/confirmation.html) y ajoute le jeton : voir app/auth/confirmer.
+      emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/auth/confirmer?suite=${encodeURIComponent(suite ?? "/dashboard/salons/nouveau")}`,
     },
   });
 
@@ -69,7 +71,10 @@ export async function connecter(_: EtatFormulaire, formData: FormData): Promise<
     email: res.data.email,
     password: res.data.motDePasse,
   });
-  if (error) return { message: t.auth.erreurIdentifiants, valeurs };
+  if (error) {
+    const nonConfirme = error.code === "email_not_confirmed";
+    return { message: nonConfirme ? t.auth.emailNonConfirme : t.auth.erreurIdentifiants, valeurs };
+  }
 
   redirect(cheminSur(formData.get("suite")));
 }

@@ -19,7 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fournisseurEmail, type Email, type FournisseurEmail } from "@/lib/email";
 import { formaterPrix } from "@/lib/format";
 import { composerEmail, composerMessage, messageEcheance, type CleMessage } from "@/lib/messages";
-import { sendSms, type FournisseurSms, type ResultatEnvoi } from "@/lib/sms";
+import { fournisseurSms, sendSms, type FournisseurSms, type ResultatEnvoi } from "@/lib/sms";
 import { normaliserTelephone } from "@/lib/telephone";
 
 export type Evenement =
@@ -167,6 +167,11 @@ async function creerEtEnvoyerSms(
   contenu: string,
   fournisseur?: FournisseurSms,
 ): Promise<ResultatNotification> {
+  // Mode journal (aucun fournisseur SMS) : le message est gardé pour info, rien ne part.
+  if (numero && !fournisseur && fournisseurSms().nom === "journal") {
+    raison = "Aucun fournisseur SMS : message non envoyé";
+    numero = null;
+  }
   const { data: ligne, error } = await admin
     .from("notifications")
     .insert({

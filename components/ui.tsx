@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
-const styleChamp =
-  "w-full rounded-xl border border-bordure bg-surface px-4 text-base text-texte outline-none transition focus:border-marque focus:ring-2 focus:ring-marque/25 aria-invalid:border-erreur";
+/** Bordure des champs : --bordure-champ (≥ 3:1 sur le fond, WCAG 1.4.11), plus marquée que les séparateurs. */
+export const styleChamp =
+  "w-full rounded-xl border border-bordure-champ bg-surface px-4 text-base text-texte outline-none transition focus:border-marque focus:ring-2 focus:ring-marque/25 aria-invalid:border-erreur";
 
-function AideEtErreur({ name, aide, erreur }: { name: string; aide?: string; erreur?: string }) {
+export function AideEtErreur({ name, aide, erreur }: { name: string; aide?: string; erreur?: string }) {
   return (
     <>
       {aide && !erreur && (
@@ -21,7 +22,7 @@ function AideEtErreur({ name, aide, erreur }: { name: string; aide?: string; err
   );
 }
 
-function decritPar(name: string, aide?: string, erreur?: string) {
+export function decritPar(name: string, aide?: string, erreur?: string) {
   if (erreur) return `${name}-erreur`;
   if (aide) return `${name}-aide`;
   return undefined;
@@ -98,12 +99,32 @@ export function Selecteur({
   );
 }
 
-export function CaseACocher({ label, ...props }: ComponentProps<"input"> & { label: string }) {
+export function CaseACocher({
+  label,
+  erreur,
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; erreur?: string }) {
+  const idErreur = erreur && props.name ? `${props.name}-erreur` : undefined;
   return (
-    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-bordure bg-surface px-4 py-2">
-      <input type="checkbox" className="size-5 shrink-0 accent-marque" {...props} />
-      <span className="text-base">{label}</span>
-    </label>
+    <div className="flex flex-col gap-1.5">
+      <label
+        className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border bg-surface px-4 py-2 ${erreur ? "border-erreur" : "border-bordure"}`}
+      >
+        <input
+          type="checkbox"
+          className="size-5 shrink-0 accent-marque"
+          aria-invalid={erreur ? true : undefined}
+          aria-describedby={idErreur}
+          {...props}
+        />
+        <span className="text-base">{label}</span>
+      </label>
+      {erreur && (
+        <p id={idErreur} className="text-sm text-erreur">
+          {erreur}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -151,9 +172,13 @@ export function Alerte({ type, children }: { type: "erreur" | "succes"; children
   );
 }
 
+/** Une marge interne passée en className (p-0, sm:p-4…) remplace celle par défaut au lieu d'entrer en conflit avec elle. */
+const MARGE_PERSONNALISEE = /(^|\s)(sm:)?p-\d/;
+
 export function Carte({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const marge = MARGE_PERSONNALISEE.test(className) ? "" : "p-5 sm:p-8";
   return (
-    <div className={`rounded-2xl border border-bordure bg-surface p-5 shadow-sm sm:p-8 ${className}`}>
+    <div className={`rounded-2xl border border-bordure bg-surface shadow-sm ${marge} ${className}`}>
       {children}
     </div>
   );

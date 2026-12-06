@@ -99,6 +99,20 @@ export async function enregistrerCoiffeur(
       .single();
     if (error || !data) return { message: t.commun.erreur };
     id = data.id as string;
+
+    // Nouveau coiffeur : mêmes horaires que le salon si demandé (modifiables ensuite sur sa fiche).
+    if (caseCochee(formData, "horairesSalon")) {
+      const { data: plages } = await supabase
+        .from("horaires_salon")
+        .select("jour_semaine, heure_debut, heure_fin")
+        .eq("salon_id", salon.id);
+      if (plages?.length) {
+        await supabase.rpc("remplacer_horaires_coiffeur", {
+          p_coiffeur_id: id,
+          p_plages: plages.map((p) => ({ jour: p.jour_semaine, debut: p.heure_debut, fin: p.heure_fin })),
+        });
+      }
+    }
   }
 
   const { error: eLiaisons } = await synchroniserCoiffeursServices(supabase, salon.id, "coiffeur", id, res.data.services);

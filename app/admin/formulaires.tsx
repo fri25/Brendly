@@ -3,7 +3,9 @@
 import { useFormulaireAction } from "@/components/formulaire-action";
 import { Alerte, Bouton, Champ, ZoneTexte } from "@/components/ui";
 import type { EtatAction } from "@/lib/etat-action";
+import { formaterTelephone } from "@/lib/telephone";
 import { t } from "@/lib/textes";
+import { MOYENS_MOBILE_MONEY, type ComptePaiement } from "@/lib/validation";
 
 type Action = (etat: EtatAction, formData: FormData) => Promise<EtatAction>;
 const ta = t.admin;
@@ -40,7 +42,7 @@ export function FormulaireParametres({
   valeurs,
 }: {
   action: Action;
-  valeurs: { prix: number; essai: number; grace: number; instructions: string | null };
+  valeurs: { prix: number; essai: number; grace: number; instructions: string | null; comptes: ComptePaiement[] };
 }) {
   const { etat, enCours, onSubmit } = useFormulaireAction(action);
   const e = etat.erreurs ?? {};
@@ -53,6 +55,30 @@ export function FormulaireParametres({
         <Champ label={ta.essaiJours} name="essaiJours" type="number" min={0} max={365} required defaultValue={valeurs.essai} erreur={e.essaiJours} />
         <Champ label={ta.graceJours} name="graceJours" type="number" min={0} max={60} required defaultValue={valeurs.grace} erreur={e.graceJours} />
       </div>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="text-sm font-semibold">{ta.comptesPaiement}</legend>
+        <p className="text-sm text-attenue">{ta.comptesPaiementAide}</p>
+        {MOYENS_MOBILE_MONEY.map((moyen) => {
+          const c = valeurs.comptes.find((x) => x.moyen === moyen);
+          return (
+            <div key={moyen} className="flex flex-col gap-3 rounded-xl border border-bordure p-4">
+              <p className="font-semibold">{t.moyensPaiement[moyen]}</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Champ
+                  label={ta.numero}
+                  name={`${moyen}.numero`}
+                  type="tel"
+                  inputMode="tel"
+                  defaultValue={c ? formaterTelephone(c.numero) : ""}
+                  erreur={e[`${moyen}.numero`]}
+                />
+                <Champ label={ta.beneficiaire} name={`${moyen}.beneficiaire`} defaultValue={c?.beneficiaire ?? ""} erreur={e[`${moyen}.beneficiaire`]} />
+                <Champ label={ta.ussd} name={`${moyen}.ussd`} defaultValue={c?.ussd ?? ""} placeholder="*880#" erreur={e[`${moyen}.ussd`]} />
+              </div>
+            </div>
+          );
+        })}
+      </fieldset>
       <ZoneTexte
         label={ta.instructionsPaiement}
         name="instructionsPaiement"

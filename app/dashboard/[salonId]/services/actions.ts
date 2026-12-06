@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { harmoniserCategorie } from "@/lib/categories";
 import { invaliderVitrine } from "@/lib/invalidation";
 import type { EtatAction } from "@/lib/etat-action";
 import { synchroniserCoiffeursServices } from "@/lib/liaisons";
@@ -9,6 +10,13 @@ import { t } from "@/lib/textes";
 import { caseCochee, erreursParChamp, liste, schemaService, texte } from "@/lib/validation";
 
 /** Crée (serviceId = null) ou modifie un service, puis met à jour ses coiffeurs. */
+/** Durée saisie en heures + minutes (formulaire), ramenée en minutes ; vide si illisible (erreur de validation). */
+function dureeSaisie(formData: FormData): string {
+  const h = Number(texte(formData, "dureeHeures") || 0);
+  const m = Number(texte(formData, "dureeMinutes") || 0);
+  return Number.isInteger(h) && Number.isInteger(m) && h >= 0 && m >= 0 && m < 60 ? String(h * 60 + m) : "";
+}
+
 export async function enregistrerService(
   salonId: string,
   serviceId: string | null,
@@ -22,7 +30,7 @@ export async function enregistrerService(
     nom: texte(formData, "nom"),
     categorie: texte(formData, "categorie"),
     description: texte(formData, "description"),
-    dureeMin: texte(formData, "dureeMin"),
+    dureeMin: dureeSaisie(formData),
     prix: texte(formData, "prix"),
     actif: caseCochee(formData, "actif"),
     coiffeurs: liste(formData, "coiffeurs"),
@@ -34,9 +42,13 @@ export async function enregistrerService(
   const idsSalon = new Set((coiffeursSalon ?? []).map((c) => c.id as string));
   if (res.data.coiffeurs.some((id) => !idsSalon.has(id))) return { message: t.validation.coiffeurInconnu };
 
+  // « tresse » saisi alors que « Tresses » existe : même catégorie, pas une seconde.
+  const { data: autres } = await supabase.from("services").select("categorie").eq("salon_id", salon.id).neq("id", serviceId ?? "00000000-0000-0000-0000-000000000000");
+  const categorie = harmoniserCategorie(res.data.categorie, (autres ?? []).map((s) => s.categorie as string | null));
+
   const ligne = {
     nom: res.data.nom,
-    categorie: res.data.categorie,
+    categorie,
     description: res.data.description,
     duree_min: res.data.dureeMin,
     prix: res.data.prix,

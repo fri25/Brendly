@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/logo";
 import { deconnecter } from "@/app/(auth)/actions";
 import { t } from "@/lib/textes";
 
@@ -15,8 +16,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="flex min-h-full flex-1 flex-col">
       <header className="sticky top-0 z-10 border-b border-bordure bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between px-4">
-          <Link href="/admin" className="text-lg font-bold text-accent">
-            {t.app.nom} · {t.admin.titre}
+          <Link href="/admin" className="inline-flex min-h-11 items-center">
+            <Logo suffixe={t.admin.titre} />
           </Link>
           <form action={deconnecter}>
             <button type="submit" className="h-10 rounded-lg px-3 text-sm font-medium text-attenue hover:bg-fond hover:text-texte">

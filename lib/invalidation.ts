@@ -14,3 +14,8 @@ export function invaliderVitrine(salonId: string) {
 export function invaliderSlug(slug: string) {
   updateTag(`vitrine:${slug}`);
 }
+
+/** Prix et durée d'essai affichés sur la page d'accueil (app/page.tsx). */
+export function invaliderTarifs() {
+  updateTag("tarifs");
+}

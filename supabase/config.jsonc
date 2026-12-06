@@ -126,8 +126,9 @@
     // Uncomment to expose additional ports for testing user applications that send emails.
     // "smtp_port": 55325,
     // "pop3_port": 55326,
-    // "admin_email": "admin@email.com",
-    // "sender_name": "Admin",
+    // Expéditeur des emails d'authentification en local (visibles dans Mailpit).
+    "admin_email": "no-reply@brendly.local",
+    "sender_name": "Brendly",
   },
 
   "storage": {
@@ -190,7 +191,8 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["https://127.0.0.1:3000"],
+    // Lien de confirmation d'email : /auth/confirmer?suite=… (le chemin varie, d'où le joker).
+    "additional_redirect_urls": ["https://127.0.0.1:3000", "http://localhost:3000/**", "http://127.0.0.1:3000/**"],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -258,7 +260,8 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      // Brendly : activé (audit) ; le lien mène à /auth/confirmer (modèle ci-dessous).
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -271,24 +274,27 @@
       // Number of seconds before the email OTP expires (defaults to 1 hour).
       "otp_expiry": 3600,
 
-      // Use a production-ready SMTP server
+      // SMTP de production (sans lui, Supabase envoie depuis « Admin <admin@email.com> », souvent classé en spam).
+      // Sur le projet en ligne : Authentication → Emails → SMTP Settings, avec les mêmes valeurs.
+      // L'adresse d'expédition doit appartenir à un domaine vérifié (SPF + DKIM) chez le fournisseur.
       // "smtp": {
       //   "enabled": true,
-      //   "host": "smtp.sendgrid.net",
+      //   "host": "env(SMTP_HOST)",
       //   "port": 587,
-      //   "user": "apikey",
-      //   "pass": "env(SENDGRID_API_KEY)",
-      //   "admin_email": "admin@email.com",
-      //   "sender_name": "Admin"
+      //   "user": "env(SMTP_USER)",
+      //   "pass": "env(SMTP_PASS)",
+      //   "admin_email": "no-reply@votre-domaine",
+      //   "sender_name": "Brendly"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Confirmation d'inscription : lien vers /auth/confirmer (vérifié côté serveur, sans PKCE).
+      // En production, reporter ce modèle dans Authentication → Email Templates → Confirm signup.
+      "template": {
+        "confirmation": {
+          "subject": "Confirmez votre adresse email — Brendly",
+          "content_path": "./supabase/templates/confirmation.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {

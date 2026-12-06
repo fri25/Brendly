@@ -418,6 +418,23 @@ Le cron `api/cron/abonnements` tourne chaque nuit, protégé par `CRON_SECRET`. 
 
 ---
 
+### Lancement automatique (`0012_taches_planifiees.sql`)
+
+La base lance elle-même les tâches (Supabase Cron + pg_net), quel que soit l'hébergeur :
+
+- toutes les 15 minutes : `/api/cron/rappels` ;
+- chaque nuit à 01:00 UTC (02:00 à Porto-Novo) : `/api/cron/abonnements`.
+
+L'adresse du site et `CRON_SECRET` sont rangés dans le coffre chiffré de Supabase (Vault).
+Une seule commande par base, à relancer si l'adresse ou le secret changent :
+
+```bash
+npm run cron:configurer                              # local (le site doit tourner sur le port 3000)
+npm run cron:configurer -- https://adresse-du-site   # production, avec les clés de la base en ligne
+```
+
+Tant que ce n'est pas fait, les tâches ne font rien. `npm run cron` reste disponible pour lancer les tâches à la main.
+
 ## 9. Ordre d'implémentation
 
 ### Étape 1 : Socle

@@ -19,12 +19,15 @@ export function FormulaireCoiffeur({
   coiffeur,
   services,
   servicesChoisis,
+  proposerHorairesSalon = false,
 }: {
   action: (etat: EtatAction, formData: FormData) => Promise<EtatAction>;
   salonId: string;
   coiffeur?: CoiffeurEdite;
   services: { id: string; nom: string }[];
   servicesChoisis: string[];
+  /** Création : proposer de reprendre les horaires d'ouverture du salon (évite la double saisie). */
+  proposerHorairesSalon?: boolean;
 }) {
   const { etat, enCours, onSubmit } = useFormulaireAction(action);
   const e = etat.erreurs ?? {};
@@ -68,6 +71,13 @@ export function FormulaireCoiffeur({
           ))
         )}
       </fieldset>
+
+      {proposerHorairesSalon && (
+        <div className="flex flex-col gap-1.5">
+          <CaseACocher label={t.equipe.reprendreHoraires} name="horairesSalon" defaultChecked />
+          <p className="text-sm text-attenue">{t.equipe.reprendreHorairesAide}</p>
+        </div>
+      )}
 
       <Bouton type="submit" disabled={enCours}>
         {enCours ? t.commun.enCours : t.commun.enregistrer}

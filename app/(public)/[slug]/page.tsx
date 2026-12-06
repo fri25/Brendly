@@ -1,20 +1,24 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
 import { CadreSalon } from "@/components/cadre-salon";
+import { Squelette } from "@/components/ui";
 import { IconeChevron, IconeItineraire, IconeTelephone, IconeWhatsApp } from "@/components/icones";
+import { jsonLdSalon, serialiserJsonLd } from "@/lib/donnees-structurees";
 import { formaterDuree, formaterPrix } from "@/lib/format";
+import { LIENS_LEGAUX } from "@/lib/legal";
 import { JOURS, trierPlages } from "@/lib/horaires";
 import { etatOuverture } from "@/lib/ouverture";
 import { urlPhoto } from "@/lib/photos";
 import { formaterTelephone, lienWhatsApp } from "@/lib/telephone";
 import { t } from "@/lib/textes";
-import { chargerVitrine, grouperParCategorie, type Vitrine } from "@/lib/vitrine";
+import { chargerEnTete, chargerVitrine, grouperParCategorie, type EnTeteVitrine } from "@/lib/vitrine";
 import { Galerie, type ModeleGalerie } from "./galerie";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -25,7 +29,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const vitrine = await chargerVitrine(slug);
   if (!vitrine) return {};
   const { salon } = vitrine;
-  const description = salon.description ?? `${salon.nom}${salon.ville ? `, ${salon.ville}` : ""} : réservez en ligne.`;
+  // Ne promet la réservation en ligne que si elle est réellement possible.
+  const reservable = vitrine.horaires.length > 0 && vitrine.services.some((s) => vitrine.coiffeursParService[s.id]?.length);
+  const nomLieu = `${salon.nom}${salon.ville ? `, ${salon.ville}` : ""}`;
+  const description = salon.description ?? (reservable ? tv.metaReservable(nomLieu) : tv.metaVitrine(nomLieu));
   const image = urlPhoto(salon.couverture_url);
   return {
     title: salon.nom,
@@ -36,6 +43,46 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PageSalonPublic({ params }: Props) {
   const { slug } = await params;
+  // En-tête d'abord (une seule requête légère) : nom et photo s'affichent sans attendre le reste.
+  const entete = await chargerEnTete(slug);
+  if (!entete) notFound();
+
+  return (
+    <CadreSalon couleur={entete.couleur}>
+      <main className="mx-auto w-full max-w-3xl pb-32">
+        <EnTete salon={entete} note={<Suspense fallback={null}><NoteEnTete slug={slug} /></Suspense>} />
+        <Suspense fallback={<CorpsEnChargement />}>
+          <Corps slug={slug} />
+        </Suspense>
+      </main>
+    </CadreSalon>
+  );
+}
+
+function CorpsEnChargement() {
+  return (
+    <div className="flex flex-col gap-4 px-5 pt-6" aria-busy="true">
+      <Squelette className="h-16" />
+      <Squelette className="h-64" />
+    </div>
+  );
+}
+
+async function NoteEnTete({ slug }: { slug: string }) {
+  const vitrine = await chargerVitrine(slug);
+  const avis = vitrine?.avis;
+  if (!avis || avis.moyenne === null) return null;
+  return (
+    <a href="#avis" className="flex items-center gap-2 text-sm">
+      <Etoiles note={avis.moyenne} petit />
+      <span>
+        {avis.moyenne.toFixed(1).replace(".", ",")} · {tv.nbAvis(avis.nombre)}
+      </span>
+    </a>
+  );
+}
+
+async function Corps({ slug }: { slug: string }) {
   const vitrine = await chargerVitrine(slug);
   if (!vitrine) notFound();
   const { salon, services, coiffeurs, coiffeursParService, modeles, horaires, fermetures, avis } = vitrine;
@@ -46,7 +93,8 @@ export default async function PageSalonPublic({ params }: Props) {
   const ouverture = etatOuverture(horaires, fermetures, salon.fuseau_horaire, maintenant);
   const jourCourant = Number(formatInTimeZone(maintenant, salon.fuseau_horaire, "i")) % 7; // ISO : lundi = 1, dimanche = 7
 
-  const reservables = services.filter((s) => coiffeursParService[s.id]?.length);
+  // Sans horaires d'ouverture, aucun créneau : on ne promet pas la réservation en ligne.
+  const reservables = vitrine.horaires.length ? services.filter((s) => coiffeursParService[s.id]?.length) : [];
   const categories = grouperParCategorie(reservables, salon.ordre_categories, t.services.sansCategorie);
   const serviceParId = new Map(services.map((s) => [s.id, s]));
   const galerie: ModeleGalerie[] = modeles.map((m) => {
@@ -68,10 +116,8 @@ export default async function PageSalonPublic({ params }: Props) {
   const plages = trierPlages(horaires);
 
   return (
-    <CadreSalon couleur={salon.couleur}>
-      <main className="mx-auto w-full max-w-3xl pb-32">
-        <EnTete vitrine={vitrine} />
-
+    <>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiserJsonLd(jsonLdSalon(vitrine, plages)) }} />
         <div className="flex flex-col gap-14 px-5 pt-6">
           {/* Ouverture et contact */}
           <div className="flex flex-col gap-5">
@@ -155,8 +201,7 @@ export default async function PageSalonPublic({ params }: Props) {
                   return (
                     <li key={c.id} className="flex w-24 shrink-0 flex-col items-center gap-2 text-center">
                       {photo ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={photo} alt={c.nom} loading="lazy" className="size-24 rounded-full object-cover" />
+                        <Image src={photo} alt={c.nom} width={96} height={96} sizes="96px" className="size-24 rounded-full object-cover" />
                       ) : (
                         <span aria-hidden className="flex size-24 items-center justify-center rounded-full bg-sable font-display text-3xl text-accent">
                           {c.nom.slice(0, 1).toUpperCase()}
@@ -196,7 +241,8 @@ export default async function PageSalonPublic({ params }: Props) {
             </Section>
           )}
 
-          <Section id="infos" surtitre={tv.surtitreInfos} titre={tv.horaires}>
+          {(plages.length > 0 || lieu) && (
+          <Section id="infos" surtitre={tv.surtitreInfos} titre={plages.length > 0 ? tv.horaires : tv.adresse}>
             {plages.length > 0 && (
               <dl className="border-t border-bordure">
                 {JOURS.map(({ valeur, nom }) => {
@@ -235,12 +281,18 @@ export default async function PageSalonPublic({ params }: Props) {
               </div>
             )}
           </Section>
+          )}
         </div>
 
-        <footer className="mt-16 px-5 text-center text-xs text-attenue">
-          <Link href="/" className="hover:text-texte">
+        <footer className="mt-16 flex flex-wrap justify-center gap-x-1 px-5 text-center text-xs text-attenue">
+          <Link href="/" className="inline-flex min-h-11 items-center px-2 hover:text-texte">
             {tv.propulse}
           </Link>
+          {LIENS_LEGAUX.map((l) => (
+            <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center px-2 hover:text-texte">
+              {l.libelle}
+            </Link>
+          ))}
         </footer>
 
         {reservables.length > 0 && (
@@ -253,29 +305,26 @@ export default async function PageSalonPublic({ params }: Props) {
             </Link>
           </div>
         )}
-      </main>
-    </CadreSalon>
+    </>
   );
 }
 
 /** En-tête : photo de couverture pleine largeur, ou version typographique sans photo. */
-function EnTete({ vitrine }: { vitrine: Vitrine }) {
-  const { salon, avis } = vitrine;
+function EnTete({ salon, note }: { salon: EnTeteVitrine; note: ReactNode }) {
   const couverture = urlPhoto(salon.couverture_url);
   const logo = urlPhoto(salon.logo_url);
-  const note = avis.moyenne !== null && (
-    <a href="#avis" className="flex items-center gap-2 text-sm">
-      <Etoiles note={avis.moyenne} petit />
-      <span>
-        {avis.moyenne.toFixed(1).replace(".", ",")} · {tv.nbAvis(avis.nombre)}
-      </span>
-    </a>
-  );
   const identite = (
     <div className="flex flex-col gap-3">
       {logo && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={logo} alt="" className="size-16 rounded-full bg-surface object-cover ring-2 ring-white/80" />
+        <Image
+          src={logo}
+          alt={tv.altLogo(salon.nom)}
+          width={64}
+          height={64}
+          sizes="64px"
+          preload
+          className="size-16 rounded-full bg-surface object-cover ring-2 ring-white/80"
+        />
       )}
       {salon.ville && <p className="text-xs font-semibold tracking-[0.2em] uppercase opacity-80">{salon.ville}</p>}
       <h1 className="font-display text-4xl leading-[1.05] sm:text-5xl">{salon.nom}</h1>
@@ -286,8 +335,14 @@ function EnTete({ vitrine }: { vitrine: Vitrine }) {
   if (couverture) {
     return (
       <header className="relative h-[min(64vh,480px)] min-h-[340px] overflow-hidden text-white sm:rounded-b-3xl">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={couverture} alt="" className="absolute inset-0 size-full object-cover" fetchPriority="high" />
+        <Image
+          src={couverture}
+          alt={tv.altCouverture(salon.nom)}
+          fill
+          sizes="(min-width: 48rem) 48rem, 100vw"
+          preload
+          className="object-cover"
+        />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />
         <div className="absolute inset-x-0 bottom-0 px-5 pb-7">{identite}</div>
       </header>

@@ -26,9 +26,9 @@ export default async function PageReserver({ params, searchParams }: Props) {
 
   return (
     <CadreSalon couleur={vitrine.salon.couleur}>
-      <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-6">
+      <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-6 lg:max-w-5xl lg:py-10">
         <EnTeteSalon nom={vitrine.salon.nom} slug={slug} logo={vitrine.salon.logo_url} />
-        <h1 className="font-display text-4xl leading-tight">{t.parcours.titre}</h1>
+        <h1 className="font-display text-4xl leading-tight lg:text-5xl">{t.parcours.titre}</h1>
         <ParcoursReservation
           vitrine={vitrine}
           aujourdhui={aujourdhui}

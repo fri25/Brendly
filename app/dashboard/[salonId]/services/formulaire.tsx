@@ -1,6 +1,6 @@
 "use client";
 
-import { Alerte, Bouton, CaseACocher, Champ, ZoneTexte } from "@/components/ui";
+import { Alerte, Bouton, CaseACocher, Champ, Selecteur, ZoneTexte } from "@/components/ui";
 import { useFormulaireAction } from "@/components/formulaire-action";
 import type { EtatAction } from "@/lib/etat-action";
 import { t } from "@/lib/textes";
@@ -30,6 +30,9 @@ export function FormulaireService({
   const { etat, enCours, onSubmit } = useFormulaireAction(action);
   const e = etat.erreurs ?? {};
   const suggestions = [...new Set([...categories, ...t.services.categoriesSuggerees])];
+  const duree = service?.duree_min ?? 60;
+  // Pas de 5 min ; une durée existante hors pas (ancienne saisie) reste sélectionnable.
+  const minutes = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), duree % 60])].sort((a, b) => a - b);
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
@@ -48,28 +51,39 @@ export function FormulaireService({
           <option key={c} value={c} />
         ))}
       </datalist>
-      <div className="grid grid-cols-2 gap-3">
-        <Champ
-          label={t.services.duree}
-          name="dureeMin"
-          type="number"
-          inputMode="numeric"
-          min={5}
-          max={720}
-          step={5}
-          required
-          defaultValue={service?.duree_min ?? 60}
-          erreur={e.dureeMin}
-        />
-        <Champ
-          label={t.services.prix}
-          name="prix"
-          inputMode="decimal"
-          required
-          defaultValue={service ? String(service.prix) : ""}
-          erreur={e.prix}
-        />
-      </div>
+      {/* Durée en heures + minutes : « 3 h 30 » se saisit plus naturellement que « 210 minutes ». */}
+      <fieldset className="flex flex-col gap-1.5" aria-describedby={e.dureeMin ? "dureeMin-erreur" : undefined}>
+        <legend className="mb-1.5 text-sm font-medium text-texte">{t.services.duree}</legend>
+        <div className="grid grid-cols-2 gap-3">
+          <Selecteur label={t.services.dureeHeures} name="dureeHeures" defaultValue={String(Math.floor(duree / 60))}>
+            {Array.from({ length: 13 }, (_, h) => (
+              <option key={h} value={h}>
+                {h} h
+              </option>
+            ))}
+          </Selecteur>
+          <Selecteur label={t.services.dureeMinutes} name="dureeMinutes" defaultValue={String(duree % 60)}>
+            {minutes.map((m) => (
+              <option key={m} value={m}>
+                {String(m).padStart(2, "0")} min
+              </option>
+            ))}
+          </Selecteur>
+        </div>
+        {e.dureeMin && (
+          <p id="dureeMin-erreur" className="text-sm text-erreur">
+            {e.dureeMin}
+          </p>
+        )}
+      </fieldset>
+      <Champ
+        label={t.services.prix}
+        name="prix"
+        inputMode="decimal"
+        required
+        defaultValue={service ? String(service.prix) : ""}
+        erreur={e.prix}
+      />
       <ZoneTexte
         label={t.services.description}
         name="description"

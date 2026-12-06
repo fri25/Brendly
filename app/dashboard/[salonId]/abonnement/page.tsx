@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
+import { BoutonCopier } from "@/components/bouton-copier";
 import { HistoriquePaiements, type Paiement } from "@/components/historique-paiements";
 import { Alerte, Badge, Carte, EnTetePage } from "@/components/ui";
 import { dateSuspension, echeance, joursRestants, type EtatAbonnement } from "@/lib/abonnement";
 import { lireParametres } from "@/lib/abonnement-serveur";
 import { formaterPrix } from "@/lib/format";
 import { exigerSalon } from "@/lib/salon";
+import { formaterTelephone } from "@/lib/telephone";
 import { t } from "@/lib/textes";
 import { declarerPaiement } from "./actions";
 import { FormulairePaiement } from "./formulaire";
@@ -52,7 +54,7 @@ export default async function PageAbonnement({ params }: { params: Promise<{ sal
       {abonnement && (
         <Carte className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">{ta[abonnement.statut]}</h2>
+            <h2 className="text-lg font-bold">{ta.votreAbonnement}</h2>
             <Badge ton={abonnement.statut === "actif" || abonnement.statut === "essai" ? "neutre" : "marque"}>{ta[abonnement.statut]}</Badge>
           </div>
           {abonnement.statut === "suspendu" || abonnement.statut === "en_retard" ? (
@@ -67,12 +69,41 @@ export default async function PageAbonnement({ params }: { params: Promise<{ sal
       <Carte className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-bold">{ta.commentPayer}</h2>
-          <p className="whitespace-pre-line text-sm">{parametres.instructions_paiement ?? ta.instructionsParDefaut}</p>
-          <p className="text-sm text-attenue">{ta.declarerAide}</p>
+          <p className="text-sm">{parametres.comptes_paiement.length ? ta.payerSur(prix) : ta.aucunCompte}</p>
         </div>
+        {parametres.comptes_paiement.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {parametres.comptes_paiement.map((c) => (
+              <li key={c.moyen} className="flex flex-col gap-3 rounded-xl border border-bordure bg-fond p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-attenue">{t.moyensPaiement[c.moyen]}</span>
+                  <span className="font-mono text-lg font-bold tabular-nums">{formaterTelephone(c.numero)}</span>
+                  <span className="text-sm text-attenue">
+                    {ta.beneficiaire} : <span className="font-medium text-texte">{c.beneficiaire}</span>
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <BoutonCopier texte={c.numero} libelle={ta.copierNumero} libelleCopie={ta.numeroCopie} />
+                  {c.ussd && (
+                    // « # » doit être encodé dans un lien tel: pour être composé.
+                    <a
+                      href={`tel:${c.ussd.replaceAll("#", "%23")}`}
+                      className="inline-flex h-10 items-center justify-center rounded-xl bg-marque px-3 text-sm font-semibold text-white hover:bg-marque-fonce"
+                    >
+                      {ta.composerUssd(c.ussd)}
+                    </a>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {parametres.instructions_paiement && <p className="whitespace-pre-line text-sm">{parametres.instructions_paiement}</p>}
+        <p className="text-sm text-attenue">{ta.declarerAide}</p>
         <FormulairePaiement
           action={declarerPaiement.bind(null, salon.id)}
           montantParDefaut={parametres.prix_mensuel}
+          montantAttendu={{ valeur: parametres.prix_mensuel, libelle: prix }}
           libelle={ta.envoyerDeclaration}
         />
       </Carte>

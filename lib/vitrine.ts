@@ -79,6 +79,36 @@ export type Vitrine = {
   avis: VitrineAvis;
 };
 
+export type EnTeteVitrine = Pick<VitrineSalon, "id" | "nom" | "slug" | "ville" | "logo_url" | "couverture_url" | "couleur">;
+
+/**
+ * Le strict nécessaire pour afficher l'en-tête (nom, photo, couleur) en une requête :
+ * la page publique le montre tout de suite, le reste arrive en flux (chargerVitrine).
+ */
+export async function chargerEnTete(slug: string): Promise<EnTeteVitrine | null> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(`vitrine:${slug}`);
+
+  const { data } = await creerClientAdmin()
+    .from("salons")
+    .select("id, nom, slug, ville, logo_url, couverture_url, couleur, actif, abonnements(statut)")
+    .eq("slug", slug)
+    .maybeSingle();
+  const abonnement = data?.abonnements as unknown as { statut: string } | null;
+  if (!data || !data.actif || abonnement?.statut === "suspendu") return null;
+  cacheTag(`salon:${data.id}`);
+  return {
+    id: data.id,
+    nom: data.nom,
+    slug: data.slug,
+    ville: data.ville,
+    logo_url: data.logo_url,
+    couverture_url: data.couverture_url,
+    couleur: data.couleur,
+  };
+}
+
 export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
   "use cache";
   cacheLife("minutes");
@@ -175,24 +205,5 @@ export async function chargerVitrine(slug: string): Promise<Vitrine | null> {
   };
 }
 
-/**
- * Regroupe des prestations par catégorie, dans l'ordre choisi par le salon ;
- * les catégories non classées suivent par ordre alphabétique, « Autres » en dernier.
- */
-export function grouperParCategorie<T extends { categorie: string | null }>(
-  services: T[],
-  ordre: string[],
-  sansCategorie: string,
-): [string, T[]][] {
-  const groupes = new Map<string, T[]>();
-  for (const s of services) {
-    const cat = s.categorie ?? sansCategorie;
-    groupes.set(cat, [...(groupes.get(cat) ?? []), s]);
-  }
-  const rang = (cat: string) => {
-    if (cat === sansCategorie) return Number.MAX_SAFE_INTEGER;
-    const i = ordre.indexOf(cat);
-    return i === -1 ? ordre.length : i;
-  };
-  return [...groupes].sort(([a], [b]) => rang(a) - rang(b) || a.localeCompare(b, "fr"));
-}
+// Fonction pure, aussi utilisée côté navigateur (parcours de réservation).
+export { grouperParCategorie } from "@/lib/categories";

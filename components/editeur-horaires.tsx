@@ -49,6 +49,14 @@ export function EditeurHoraires({
     setPlages((ps) => ps.map((p) => (p.cle === cle ? { ...p, [champ]: valeur } : p)));
   }
 
+  /** Applique les plages de ce jour à toute la semaine (les autres jours sont remplacés). */
+  function copierPartout(jour: number) {
+    const modeles = plages.filter((p) => p.jour === jour);
+    setPlages(JOURS.flatMap(({ valeur }) =>
+      valeur === jour ? modeles : modeles.map((p) => ({ jour: valeur, debut: p.debut, fin: p.fin, cle: nouvelleCle() })),
+    ));
+  }
+
   function retirer(cle: number) {
     setPlages((ps) => ps.filter((p) => p.cle !== cle));
   }
@@ -100,13 +108,24 @@ export function EditeurHoraires({
                   </button>
                 </div>
               ))}
-              <button
-                type="button"
-                onClick={() => ajouter(valeur)}
-                className="self-start rounded-lg py-1 text-sm font-semibold text-accent hover:underline"
-              >
-                + {t.horaires.ajouterPlage}
-              </button>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <button
+                  type="button"
+                  onClick={() => ajouter(valeur)}
+                  className="rounded-lg py-1 text-sm font-semibold text-accent hover:underline"
+                >
+                  + {t.horaires.ajouterPlage}
+                </button>
+                {duJour.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => copierPartout(valeur)}
+                    className="rounded-lg py-1 text-sm font-medium text-attenue hover:text-texte hover:underline"
+                  >
+                    {t.horaires.copierPartout}
+                  </button>
+                )}
+              </div>
             </li>
           );
         })}

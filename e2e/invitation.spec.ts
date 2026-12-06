@@ -3,7 +3,7 @@
  * le lien, accède à son seul planning, puis perd l'accès quand on le lui retire.
  */
 import { expect, test } from "@playwright/test";
-import { admin, attendreIntrouvable, court, creerRdv, creerSalon, instantSalon, jourSalon, MOT_DE_PASSE, nettoyer, seConnecter, type SalonTest } from "./aide";
+import { admin, attendreIntrouvable, court, creerRdv, creerSalon, instantSalon, jourSalon, MOT_DE_PASSE, nettoyer, seConnecter, type SalonTest, lienConfirmation } from "./aide";
 
 let salon: SalonTest;
 let emailCoiffeur: string;
@@ -22,7 +22,8 @@ test.afterAll(async () => {
 test("invitation, acceptation, accès limité puis retrait", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const [invitee, collegue] = salon.coiffeurs;
-  const jour = jourSalon(2);
+  // Rendez-vous d'hier : déjà commencé, la coiffeuse peut le clore (« Terminé », « Absent »).
+  const jour = jourSalon(-1);
   await creerRdv(salon, instantSalon(jour, "09:00"), { nom: "Cliente De Invitee", telephone: "+22997000020" });
 
   // 1. Le propriétaire crée le lien depuis la fiche du coiffeur.
@@ -45,7 +46,11 @@ test("invitation, acceptation, accès limité puis retrait", async ({ page, brow
   await coiffeur.getByLabel("Votre nom").fill("Invitée E2E");
   await coiffeur.getByLabel("Adresse email").fill(emailCoiffeur);
   await coiffeur.getByLabel("Mot de passe", { exact: true }).fill(MOT_DE_PASSE);
+  await coiffeur.getByRole("checkbox", { name: /conditions d'utilisation/ }).check();
   await coiffeur.getByRole("button", { name: "Créer mon compte" }).click();
+  // Adresse confirmée par le lien reçu par email, qui ramène sur l'invitation.
+  await expect(coiffeur.getByText(/Consultez votre boîte email/)).toBeVisible();
+  await coiffeur.goto(await lienConfirmation(emailCoiffeur));
   await expect(coiffeur).toHaveURL(new RegExp(`${chemin}$`));
   await expect(coiffeur.getByText("Vous êtes connecté en tant que Invitée E2E.")).toBeVisible();
 
@@ -53,6 +58,7 @@ test("invitation, acceptation, accès limité puis retrait", async ({ page, brow
   await coiffeur.getByRole("button", { name: "Accepter l'invitation" }).click();
   await expect(coiffeur).toHaveURL(new RegExp(`/dashboard/${salon.salonId}/agenda`));
   await expect(coiffeur.getByRole("heading", { name: "Mon planning" })).toBeVisible();
+  await coiffeur.getByRole("button", { name: "Ouvrir le menu" }).click();
   const onglets = coiffeur.getByRole("navigation", { name: "Sections du salon" }).getByRole("link");
   await expect(onglets).toHaveText(["Mon planning", "Mes indisponibilités"]);
 

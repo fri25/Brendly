@@ -33,6 +33,8 @@ export const SLUGS_RESERVES = new Set([
   "lien-invalide",
   // Ajouté par 0011
   "mot-de-passe",
+  // Ajouté par 0014
+  "mentions-legales",
 ]);
 
 export const SLUG_LONGUEUR_MIN = 3;

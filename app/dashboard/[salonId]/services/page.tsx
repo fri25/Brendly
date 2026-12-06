@@ -14,6 +14,7 @@ type Service = {
   duree_min: number;
   prix: number;
   actif: boolean;
+  coiffeurs_services: { coiffeur_id: string }[];
 };
 
 export default async function PageServices({ params }: { params: Promise<{ salonId: string }> }) {
@@ -22,7 +23,7 @@ export default async function PageServices({ params }: { params: Promise<{ salon
 
   const { data } = await supabase
     .from("services")
-    .select("id, nom, categorie, duree_min, prix, actif")
+    .select("id, nom, categorie, duree_min, prix, actif, coiffeurs_services(coiffeur_id)")
     .eq("salon_id", salon.id)
     .order("categorie", { nullsFirst: false })
     .order("nom")
@@ -58,6 +59,8 @@ export default async function PageServices({ params }: { params: Promise<{ salon
                         <span className="flex flex-wrap items-center gap-2 font-medium">
                           {s.nom}
                           {!s.actif && <Badge>{t.commun.inactif}</Badge>}
+                          {/* Aucun coiffeur ne le réalise : invisible à la réservation en ligne. */}
+                          {s.actif && s.coiffeurs_services.length === 0 && <Badge ton="marque">{t.services.sansCoiffeur}</Badge>}
                         </span>
                         <span className="text-sm text-attenue">{formaterDuree(s.duree_min)}</span>
                       </span>

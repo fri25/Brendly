@@ -134,10 +134,14 @@ export async function changerStatut(
   // Un coiffeur relié ne fait que clore SES rendez-vous (F1.5 ; la base l'impose aussi).
   if (role === "coiffeur" && !COIFFEUR_PEUT.includes(cible)) return { message: t.commun.introuvable };
 
-  let lecture = supabase.from("rendez_vous").select("statut").eq("id", rdvId).eq("salon_id", salon.id);
+  let lecture = supabase.from("rendez_vous").select("statut, debut").eq("id", rdvId).eq("salon_id", salon.id);
   if (coiffeurId) lecture = lecture.eq("coiffeur_id", coiffeurId);
-  const { data: actuel } = await lecture.maybeSingle<{ statut: Statut }>();
+  const { data: actuel } = await lecture.maybeSingle<{ statut: Statut; debut: string }>();
   if (!actuel || !TRANSITIONS[cible].includes(actuel.statut)) return { message: t.commun.introuvable };
+  // « Terminé » ou « Absent » n'ont de sens qu'une fois l'heure du rendez-vous arrivée.
+  if ((cible === "termine" || cible === "absent") && new Date(actuel.debut) > new Date()) {
+    return { message: t.agenda.pasEncoreCommence };
+  }
 
   // Mise à jour conditionnée au statut lu : deux clics concurrents ne passent pas.
   let maj = supabase

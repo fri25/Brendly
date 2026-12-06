@@ -24,7 +24,8 @@ export default async function PageNouveauService({ params }: { params: Promise<{
         <FormulaireService
           action={enregistrerService.bind(null, salon.id, null)}
           coiffeurs={coiffeurs ?? []}
-          coiffeursChoisis={[]}
+          // Salon à un seul coiffeur : il réalise forcément ce service.
+          coiffeursChoisis={coiffeurs?.length === 1 ? [coiffeurs[0].id as string] : []}
           categories={[...new Set((services ?? []).map((s) => s.categorie as string))]}
         />
       </Carte>

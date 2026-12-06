@@ -1,8 +1,8 @@
 import type { MetadataRoute } from "next";
 
 /** Couleurs de l'application installée (cf. --marque et --fond dans app/globals.css). */
-export const MARQUE = "#a61e4d";
-export const FOND = "#faf7f2";
+export const MARQUE = "#2d026a";
+export const FOND = "#f6f5ff";
 
 /** Icônes générées par scripts/generer-icones.mjs. */
 export const ICONES_PWA: NonNullable<MetadataRoute.Manifest["icons"]> = [

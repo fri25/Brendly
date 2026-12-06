@@ -7,11 +7,11 @@ import { schemaProfilSalon } from "@/lib/validation";
 import { grouperParCategorie } from "@/lib/vitrine";
 
 // Fonds de app/globals.css sur lesquels du texte coloré peut apparaître.
-const IVOIRE = "#FAF7F2";
-const SABLE_CLAIR = "#F1EBE2";
-const FOND_SOMBRE = "#12100E";
-const SURFACE_SOMBRE = "#1C1916";
-const SABLE_SOMBRE = "#24201C";
+const FOND_CLAIR = "#F6F5FF";
+const SABLE_CLAIR = "#ECEBFB";
+const FOND_SOMBRE = "#05000C";
+const SURFACE_SOMBRE = "#120B20";
+const SABLE_SOMBRE = "#1C1430";
 const BLANC = "#FFFFFF";
 
 describe("palette des salons : lisibilité (WCAG AA, 4,5:1)", () => {
@@ -21,7 +21,7 @@ describe("palette des salons : lisibilité (WCAG AA, 4,5:1)", () => {
       expect(contraste(BLANC, c.clair), "texte blanc sur bouton (clair)").toBeGreaterThanOrEqual(4.5);
       expect(contraste(BLANC, c.fonce), "texte blanc sur bouton survolé").toBeGreaterThanOrEqual(4.5);
       expect(contraste(BLANC, c.sombre), "texte blanc sur bouton (sombre)").toBeGreaterThanOrEqual(4.5);
-      expect(contraste(c.clair, IVOIRE), "texte coloré sur fond ivoire").toBeGreaterThanOrEqual(4.5);
+      expect(contraste(c.clair, FOND_CLAIR), "texte coloré sur fond clair").toBeGreaterThanOrEqual(4.5);
       expect(contraste(c.clair, SABLE_CLAIR), "texte coloré sur fond sable").toBeGreaterThanOrEqual(4.5);
       for (const fond of [FOND_SOMBRE, SURFACE_SOMBRE, SABLE_SOMBRE]) {
         expect(contraste(c.texteSombre, fond), `texte coloré sur ${fond} (sombre)`).toBeGreaterThanOrEqual(4.5);
@@ -31,13 +31,13 @@ describe("palette des salons : lisibilité (WCAG AA, 4,5:1)", () => {
 
   it("couleur Brendly du dashboard en thème sombre (texte)", () => {
     for (const fond of [FOND_SOMBRE, SURFACE_SOMBRE, SABLE_SOMBRE]) {
-      expect(contraste("#F27AA0", fond)).toBeGreaterThanOrEqual(4.5);
+      expect(contraste("#B9A2F7", fond)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it("une clé inconnue retombe sur la couleur par défaut", () => {
-    expect(teinte("fuchsia-fluo")).toBe(COULEURS.framboise);
-    expect(teinte(null)).toBe(COULEURS.framboise);
+    expect(teinte("fuchsia-fluo")).toBe(COULEURS.brendly);
+    expect(teinte(null)).toBe(COULEURS.brendly);
   });
 });
 

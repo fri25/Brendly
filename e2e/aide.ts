@@ -73,6 +73,12 @@ export async function creerSalon({ coiffeurs = 1 }: { coiffeurs?: number } = {})
     .throwOnError();
   const salonId = salon!.id as string;
 
+  // Ouvert tous les jours, plus large que les coiffeurs : ce sont leurs horaires qui comptent dans les tests.
+  await admin
+    .from("horaires_salon")
+    .insert(Array.from({ length: 7 }, (_, jour) => ({ salon_id: salonId, jour_semaine: jour, heure_debut: "07:00", heure_fin: "21:00" })))
+    .throwOnError();
+
   const { data: service } = await admin
     .from("services")
     .insert({ salon_id: salonId, nom: "Tresses africaines", duree_min: 60, prix: 5000 })
@@ -162,4 +168,27 @@ export async function seConnecter(page: Page, compte: Compte, suite?: string) {
   await page.getByLabel("Mot de passe").fill(MOT_DE_PASSE);
   await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).not.toHaveURL(/\/connexion/);
+}
+
+/**
+ * Lien de confirmation d'inscription reçu par email (Mailpit, boîte de test de Supabase local).
+ * Attend l'arrivée du message quelques secondes.
+ */
+export async function lienConfirmation(email: string): Promise<string> {
+  const mailpit = process.env.MAILPIT_URL ?? "http://127.0.0.1:55324";
+  for (let essai = 0; essai < 20; essai++) {
+    const recherche = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`).then((r) => r.json());
+    const id = recherche.messages?.[0]?.ID as string | undefined;
+    if (id) {
+      const message = await fetch(`${mailpit}/api/v1/message/${id}`).then((r) => r.json());
+      const lien = (message.HTML as string).match(/href="([^"]*\/auth\/confirmer[^"]*)"/)?.[1];
+      // Chemin seulement : le lien pointe vers NEXT_PUBLIC_APP_URL (port 3000), les tests tournent sur leur propre port.
+      if (lien) {
+        const url = new globalThis.URL(lien.replaceAll("&amp;", "&"));
+        return `${url.pathname}${url.search}`;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Aucun email de confirmation pour ${email}`);
 }

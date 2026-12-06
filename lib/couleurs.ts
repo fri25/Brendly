@@ -4,9 +4,9 @@
  * chaque teinte est testée (tests/identite.test.ts) pour un contraste d'au
  * moins 4,5:1 (WCAG AA) :
  *   - texte blanc sur la couleur (boutons), en thème clair comme sombre ;
- *   - la couleur en texte sur le fond ivoire du thème clair.
+ *   - la couleur en texte sur le fond clair du thème clair.
  */
-export type CleCouleur = "framboise" | "bordeaux" | "terracotta" | "ocre" | "emeraude" | "petrole" | "indigo" | "prune";
+export type CleCouleur = "brendly" | "framboise" | "bordeaux" | "terracotta" | "ocre" | "emeraude" | "petrole" | "indigo" | "prune";
 
 export type Teinte = {
   nom: string;
@@ -21,6 +21,8 @@ export type Teinte = {
 };
 
 export const COULEURS: Record<CleCouleur, Teinte> = {
+  // Violet du logo Brendly : couleur par défaut des salons.
+  brendly: { nom: "Violet Brendly", clair: "#2D026A", fonce: "#1F004B", sombre: "#6A3FD0", texteSombre: "#B9A2F7" },
   framboise: { nom: "Framboise", clair: "#A61E4D", fonce: "#861A3F", sombre: "#C92A60", texteSombre: "#F27AA0" },
   bordeaux: { nom: "Bordeaux", clair: "#7F1D2D", fonce: "#651523", sombre: "#B83A4E", texteSombre: "#F08A99" },
   terracotta: { nom: "Terracotta", clair: "#9E3F26", fonce: "#80321E", sombre: "#BA4B2D", texteSombre: "#F0966F" },
@@ -34,7 +36,7 @@ export const COULEURS: Record<CleCouleur, Teinte> = {
 export const CLES_COULEURS = Object.keys(COULEURS) as CleCouleur[];
 
 export function teinte(cle: string | null | undefined): Teinte {
-  return COULEURS[(cle ?? "") as CleCouleur] ?? COULEURS.framboise;
+  return COULEURS[(cle ?? "") as CleCouleur] ?? COULEURS.brendly;
 }
 
 /** Luminance relative (WCAG 2.x) d'une couleur « #RRGGBB ». */

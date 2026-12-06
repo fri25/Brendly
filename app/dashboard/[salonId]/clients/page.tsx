@@ -3,6 +3,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { Bouton, Carte, Champ, EnTetePage, Vide } from "@/components/ui";
 import { exigerSalon } from "@/lib/salon";
+import { formaterTelephone } from "@/lib/telephone";
 import { t } from "@/lib/textes";
 
 export const metadata: Metadata = { title: t.clients.titre };
@@ -51,7 +52,7 @@ export default async function PageClients({ params, searchParams }: Props) {
               <li key={c.id}>
                 <Link href={`/dashboard/${salon.id}/clients/${c.id}`} className="flex flex-col gap-0.5 px-5 py-4 hover:bg-fond">
                   <span className="font-medium">{c.nom}</span>
-                  <span className="text-sm text-attenue">{c.telephone}</span>
+                  <span className="text-sm text-attenue">{formaterTelephone(c.telephone)}</span>
                 </Link>
               </li>
             ))}

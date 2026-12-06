@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActionState } from "react";
-import { Alerte, Bouton, Champ } from "@/components/ui";
+import { Alerte, Bouton } from "@/components/ui";
+import { ChampMotDePasse } from "@/components/champ-mot-de-passe";
 import { t } from "@/lib/textes";
 import type { EtatFormulaire } from "../../actions";
 import { definirMotDePasse } from "../actions";
@@ -23,19 +24,17 @@ export function FormulaireNouveau() {
         </Alerte>
       )}
       <input type="hidden" name="jeton" value={jeton} />
-      <Champ
+      <ChampMotDePasse
         label={t.motDePasse.nouveau}
         name="motDePasse"
-        type="password"
         autoComplete="new-password"
         required
         aide={t.auth.motDePasseAide}
         erreur={etat.erreurs?.motDePasse}
       />
-      <Champ
+      <ChampMotDePasse
         label={t.motDePasse.confirmation}
         name="confirmation"
-        type="password"
         autoComplete="new-password"
         required
         erreur={etat.erreurs?.confirmation}

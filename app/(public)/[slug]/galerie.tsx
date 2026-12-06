@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { formaterDuree, formaterPrix } from "@/lib/format";
@@ -67,9 +68,14 @@ export function Galerie({
             <>
               <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-sable">
                 {url ? (
-                  // Photos compressées à l'envoi ; chargement différé pour les connexions mobiles.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={url} alt={m.titre} loading="lazy" className="size-full object-cover transition duration-500 group-hover:scale-105" />
+                  // Redimensionnée à la taille de la vignette ; chargement différé pour les connexions mobiles.
+                  <Image
+                    src={url}
+                    alt={m.titre}
+                    fill
+                    sizes="(min-width: 40rem) 15rem, 50vw"
+                    className="object-cover transition duration-500 group-hover:scale-105"
+                  />
                 ) : (
                   // Sans photo : carte typographique plutôt qu'un bloc vide.
                   <div className="flex size-full flex-col items-center justify-center gap-3 p-4 text-center">

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
+import { BoutonCopier } from "@/components/bouton-copier";
 import { BoutonSupprimer } from "@/components/bouton-supprimer";
 import { CadreSalon } from "@/components/cadre-salon";
 import { EnTeteSalon } from "@/components/entete-salon";
@@ -20,13 +21,13 @@ import { Deplacement } from "./deplacement";
 // Lien personnel : jamais indexé par les moteurs de recherche.
 export const metadata: Metadata = { title: t.rdvClient.titre, robots: { index: false, follow: false } };
 
-type Props = { params: Promise<{ slug: string; token: string }> };
+type Props = { params: Promise<{ slug: string; token: string }>; searchParams: Promise<{ nouveau?: string }> };
 
 const lienClasse =
   "flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition hover:bg-sable [&>svg]:shrink-0 [&>svg]:text-accent";
 
-export default async function PageRdvClient({ params }: Props) {
-  const { slug, token } = await params;
+export default async function PageRdvClient({ params, searchParams }: Props) {
+  const [{ slug, token }, { nouveau }] = await Promise.all([params, searchParams]);
   await connection();
   const maintenant = new Date();
   const rdv = await rdvParToken(creerClientAdmin(), slug, token, maintenant);
@@ -40,7 +41,8 @@ export default async function PageRdvClient({ params }: Props) {
     rdv.statut === "annule" ? tr.annule
     : passe ? tr.passe
     : rdv.statut === "en_attente" ? tr.enAttente
-    : rdv.statut === "confirme" ? tr.confirme
+    // « Confirmé » n'est annoncé qu'à l'arrivée depuis la réservation ; ensuite, le badge suffit.
+    : rdv.statut === "confirme" && nouveau === "1" ? tr.confirme
     : null;
 
   const jour = formatInTimeZone(rdv.debut, fuseau, "EEEE d MMMM yyyy", { locale: fr });
@@ -64,6 +66,24 @@ export default async function PageRdvClient({ params }: Props) {
         <EnTeteSalon nom={rdv.salon.nom} slug={rdv.salon.slug} logo={rdv.salon.logo_url} />
 
         {annonce && <Alerte type={rdv.statut === "annule" ? "erreur" : "succes"}>{annonce}</Alerte>}
+
+        {/* Juste après la réservation : sans SMS ni email, ce lien est le seul moyen de gérer le rendez-vous. */}
+        {nouveau === "1" && actif && !passe && (
+          <section className="flex flex-col gap-3 rounded-2xl border-2 border-marque/40 bg-marque/5 p-5">
+            <h2 className="font-display text-xl">{tr.garderTitre}</h2>
+            <p className="text-sm">{tr.garderTexte}</p>
+            <a
+              href={lienWhatsApp("", tr.messagePartage(rdv.service, rdv.salon.nom, quand, lienPage))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-marque px-5 font-semibold text-white transition hover:bg-marque-fonce"
+            >
+              <IconeWhatsApp />
+              {tr.garderWhatsApp}
+            </a>
+            <BoutonCopier texte={lienPage} libelle={tr.copierLien} libelleCopie={tr.lienCopie} className="h-12 rounded-full" />
+          </section>
+        )}
 
         {/* Le rendez-vous, façon carte d'invitation */}
         <article className="overflow-hidden rounded-3xl border border-bordure bg-surface">

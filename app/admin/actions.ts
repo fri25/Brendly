@@ -13,13 +13,14 @@ import {
 } from "@/lib/abonnement-serveur";
 import { exigerSuperAdmin } from "@/lib/admin";
 import { reussite, type EtatAction } from "@/lib/etat-action";
-import { invaliderVitrine } from "@/lib/invalidation";
+import { invaliderTarifs, invaliderVitrine } from "@/lib/invalidation";
 import { estUuid } from "@/lib/salon";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { creerClientServeur } from "@/lib/supabase/server";
 import { t } from "@/lib/textes";
 import {
   erreursParChamp,
+  MOYENS_MOBILE_MONEY,
   schemaJoursOfferts,
   schemaPaiementAdmin,
   schemaParametres,
@@ -103,8 +104,22 @@ export async function enregistrerParametresAction(_: EtatAction, formData: FormD
     essaiJours: texte(formData, "essaiJours"),
     graceJours: texte(formData, "graceJours"),
     instructionsPaiement: texte(formData, "instructionsPaiement"),
+    comptes: MOYENS_MOBILE_MONEY.map((moyen) => ({
+      moyen,
+      numero: texte(formData, `${moyen}.numero`),
+      beneficiaire: texte(formData, `${moyen}.beneficiaire`),
+      ussd: texte(formData, `${moyen}.ussd`),
+    })),
   });
-  if (!res.success) return { erreurs: erreursParChamp(res.error) };
+  if (!res.success) {
+    // Erreurs des comptes rattachées à leur champ : « mtn_momo.numero »…
+    const erreurs = erreursParChamp(res.error);
+    for (const issue of res.error.issues) {
+      const [racine, index, champ] = issue.path;
+      if (racine === "comptes" && typeof index === "number") erreurs[`${MOYENS_MOBILE_MONEY[index]}.${String(champ)}`] ??= issue.message;
+    }
+    return { erreurs };
+  }
 
   // Client de l'utilisateur : la RLS revérifie le rôle super_admin.
   const supabase = await creerClientServeur();
@@ -115,12 +130,15 @@ export async function enregistrerParametresAction(_: EtatAction, formData: FormD
       essai_jours: res.data.essaiJours,
       grace_jours: res.data.graceJours,
       instructions_paiement: res.data.instructionsPaiement,
+      // Seuls les moyens renseignés sont affichés aux salons.
+      comptes_paiement: res.data.comptes.filter((c) => c.numero),
       modifie_le: new Date().toISOString(),
     })
     .eq("id", true)
     .select("id");
   if (error || !data?.length) return { message: t.commun.erreur };
 
+  invaliderTarifs();
   refresh();
   return reussite(t.commun.enregistre);
 }
