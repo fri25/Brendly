@@ -11,11 +11,11 @@ import { lireParametres } from "@/lib/abonnement-serveur";
 import { formaterPrix } from "@/lib/format";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/textes";
-// Photos Unsplash (licence Unsplash, usage commercial libre) : voir public/accueil/CREDITS.md.
-import photoSalon from "@/public/accueil/salon-tresses.jpg";
+// Photos propres à Brendly : voir public/accueil/CREDITS.md.
+import photoSalon from "@/public/accueil/salon-tresses.png";
 import photoMains from "@/public/accueil/mains-tressage.jpg";
 import photoTresses from "@/public/accueil/tresses-gros-plan.jpg";
-import photoPortrait from "@/public/accueil/portrait-afro.jpg";
+import photoPortrait from "@/public/accueil/portrait-afro.png";
 
 export const metadata: Metadata = {
   title: { absolute: t.accueil.metaTitre },
@@ -44,10 +44,11 @@ async function lireTarifs() {
   return { prix: formaterPrix(p.prix_mensuel, p.devise), essaiJours: p.essai_jours };
 }
 
-const boutonPlein =
-  "inline-flex h-12 items-center justify-center rounded-xl bg-marque px-6 font-semibold text-white shadow-sm transition hover:bg-marque-fonce";
+/** Bouton principal : orange du logo, texte violet (l'orange ne sert jamais de couleur de texte sur fond clair). */
+const boutonOr =
+  "inline-flex h-12 items-center justify-center rounded-xl bg-or px-6 font-semibold text-sur-or shadow-sm shadow-or/30 transition hover:bg-or-fonce";
 const boutonContour =
-  "inline-flex h-12 items-center justify-center rounded-xl border border-bordure bg-surface px-6 font-semibold transition hover:border-marque";
+  "inline-flex h-12 items-center justify-center rounded-xl border border-bordure bg-surface px-6 font-semibold transition hover:border-or";
 
 export default async function Accueil() {
   const { prix, essaiJours } = await lireTarifs();
@@ -66,11 +67,14 @@ export default async function Accueil() {
         {/* Accroche */}
         <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-5 pt-8 pb-16 lg:grid-cols-[1.1fr_1fr] lg:pt-16 lg:pb-24">
           <div className="flex flex-col gap-6">
-            <p className="self-start rounded-full bg-marque/10 px-3 py-1 text-sm font-semibold text-accent">{ta.surtitre}</p>
+            <p className="flex items-center gap-2 self-start rounded-full bg-marque/10 px-3 py-1 text-sm font-semibold text-accent">
+              <span aria-hidden className="size-2 rounded-full bg-or" />
+              {ta.surtitre}
+            </p>
             <h1 className="font-display text-4xl leading-[1.08] sm:text-5xl lg:text-6xl">{ta.titre}</h1>
             <p className="max-w-xl text-lg text-attenue">{ta.description}</p>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <Link href="/inscription" className={boutonPlein}>
+              <Link href="/inscription" className={boutonOr}>
                 {ta.ctaInscription}
               </Link>
               <a href="#tarif" className={boutonContour}>
@@ -95,8 +99,9 @@ export default async function Accueil() {
         </section>
 
         {/* Galerie */}
-        <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-16 lg:grid-cols-[1fr_1.1fr]">
-          <div className="flex flex-col gap-4">
+        <section className="mx-auto grid w-full max-w-6xl items-center gap-10 px-5 pt-16 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+          {/* Sur grand écran : photos à gauche, texte à droite. Sur mobile : texte d'abord. */}
+          <div className="flex flex-col gap-4 lg:order-2">
             <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-accent">
               <span aria-hidden className="h-0.5 w-8 rounded-full bg-or" />
               {ta.galerieSurtitre}
@@ -104,7 +109,7 @@ export default async function Accueil() {
             <h2 className="font-display text-3xl sm:text-4xl">{ta.galerieTitre}</h2>
             <p className="max-w-md text-lg text-attenue">{ta.galerieTexte}</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:order-1">
             <div className="relative row-span-2 overflow-hidden rounded-3xl">
               <Image src={photoTresses} alt={ta.galeriePhotos.tresses} fill placeholder="blur" sizes="(min-width: 1024px) 300px, 50vw" className="object-cover" />
             </div>
@@ -118,17 +123,24 @@ export default async function Accueil() {
         </section>
 
         {/* Comment ça marche */}
-        <section className="mx-auto w-full max-w-6xl px-5 py-16">
-          <h2 className="font-display text-3xl sm:text-4xl">{ta.commentTitre}</h2>
-          <ol className="mt-8 grid gap-6 md:grid-cols-3">
-            {ta.etapes.map((e, i) => (
-              <li key={e.titre} className="flex flex-col gap-2 rounded-2xl border border-bordure bg-surface p-6">
-                <span className="flex size-9 items-center justify-center rounded-full bg-marque text-sm font-bold text-white">{i + 1}</span>
-                <h3 className="text-lg font-semibold">{e.titre}</h3>
-                <p className="text-attenue">{e.texte}</p>
-              </li>
-            ))}
-          </ol>
+        <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-5 py-16 lg:grid-cols-[1fr_auto] lg:gap-20">
+          <div>
+            <h2 className="font-display text-3xl sm:text-4xl">{ta.commentTitre}</h2>
+            <ol className="mt-8 flex flex-col gap-4">
+              {ta.etapes.map((e, i) => (
+                <li key={e.titre} className="flex gap-4 rounded-2xl border border-bordure bg-surface p-5 transition hover:border-or">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-or text-sm font-bold text-sur-or">{i + 1}</span>
+                  <span className="flex flex-col gap-1">
+                    <h3 className="text-lg font-semibold">{e.titre}</h3>
+                    <p className="text-attenue">{e.texte}</p>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="mx-auto w-full max-w-xs pb-6 lg:w-80">
+            <Apercu />
+          </div>
         </section>
 
         {/* Tarif */}
@@ -139,8 +151,8 @@ export default async function Accueil() {
               <p className="text-lg text-attenue">{ta.tarifTexte}</p>
               <p className="text-sm text-attenue">{ta.premiersSalons}</p>
             </div>
-            <div className="flex flex-col gap-5 rounded-3xl border border-bordure bg-surface p-8 shadow-sm">
-              <p className="text-sm font-semibold uppercase tracking-wide text-accent">{ta.gratuit}</p>
+            <div className="flex flex-col gap-5 rounded-3xl border-2 border-or bg-surface p-8 shadow-lg shadow-or/15">
+              <p className="self-start rounded-full bg-or px-3 py-1 text-xs font-bold uppercase tracking-wide text-sur-or">{ta.gratuit}</p>
               <div className="flex flex-col gap-1">
                 <p className="flex flex-wrap items-baseline gap-x-2">
                   <span className="text-lg text-attenue">{ta.commencez}</span>
@@ -150,13 +162,13 @@ export default async function Accueil() {
               </div>
               <ul className="flex flex-col gap-2 text-sm">
                 {ta.inclus.map((ligne) => (
-                  <li key={ligne} className="flex gap-2">
-                    <span aria-hidden className="text-accent">✓</span>
+                  <li key={ligne} className="flex items-center gap-2">
+                    <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-or/25 text-xs font-bold text-accent">✓</span>
                     {ligne}
                   </li>
                 ))}
               </ul>
-              <Link href="/inscription" className={boutonPlein}>
+              <Link href="/inscription" className={boutonOr}>
                 {ta.ctaInscription}
               </Link>
             </div>
@@ -171,7 +183,7 @@ export default async function Accueil() {
               <details key={q.question} className="group rounded-2xl border border-bordure bg-surface px-5 py-4 open:shadow-sm">
                 <summary className="-my-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-2 font-semibold [&::-webkit-details-marker]:hidden">
                   {q.question}
-                  <span aria-hidden className="text-xl text-attenue transition group-open:rotate-45">+</span>
+                  <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-or/20 text-lg text-accent transition group-open:rotate-45 group-open:bg-or group-open:text-sur-or">+</span>
                 </summary>
                 <p className="mt-3 text-attenue">{q.reponse}</p>
               </details>
@@ -180,11 +192,15 @@ export default async function Accueil() {
         </section>
 
         {/* Appel final */}
-        <section className="mx-auto flex w-full max-w-6xl flex-col items-center gap-5 px-5 pb-20 text-center">
-          <h2 className="font-display text-3xl sm:text-4xl">{ta.finTitre}</h2>
-          <Link href="/inscription" className={boutonPlein}>
-            {ta.ctaInscription}
-          </Link>
+        <section className="mx-auto w-full max-w-6xl px-5 pb-20">
+          <div className="relative flex flex-col items-center gap-6 overflow-hidden rounded-3xl bg-marque px-6 py-14 text-center text-white">
+            <span aria-hidden className="absolute -top-16 -right-16 size-48 rounded-full bg-or/25" />
+            <span aria-hidden className="absolute -bottom-20 -left-10 size-40 rounded-full bg-or/15" />
+            <h2 className="relative font-display text-3xl sm:text-4xl">{ta.finTitre}</h2>
+            <Link href="/inscription" className={`relative ${boutonOr}`}>
+              {ta.ctaInscription}
+            </Link>
+          </div>
         </section>
       </main>
       <PiedDePage />
@@ -195,35 +211,26 @@ export default async function Accueil() {
 function Benefice({ icone, titre, texte }: { icone: ReactNode; titre: string; texte: string }) {
   return (
     <div className="flex flex-col gap-3">
-      <span className="flex size-11 items-center justify-center rounded-xl bg-marque/10 text-accent">{icone}</span>
+      <span className="flex size-11 items-center justify-center rounded-xl bg-or/20 text-accent">{icone}</span>
       <h3 className="text-lg font-semibold">{titre}</h3>
       <p className="text-attenue">{texte}</p>
     </div>
   );
 }
 
-/** Accroche : photo d'un vrai salon, avec l'aperçu de la réservation sur téléphone par-dessus. */
+/** Accroche : photo d'un salon aux couleurs de Brendly. */
 function Visuel() {
   return (
-    <div className="relative mx-auto w-full max-w-md sm:max-w-xl">
-      {/* Mobile : photo en bandeau, téléphone par-dessus en bas. À partir de sm : côte à côte, superposés. */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[2rem] shadow-xl sm:absolute sm:inset-y-0 sm:left-0 sm:aspect-auto sm:w-[70%]">
-        <Image
-          src={photoSalon}
-          alt={ta.galeriePhotos.salon}
-          fill
-          preload
-          placeholder="blur"
-          sizes="(min-width: 640px) 420px, 100vw"
-          className="object-cover sm:object-[70%_center]"
-        />
-        {/* Teinte violette de la charte sur la photo noir et blanc. */}
-        <div aria-hidden className="absolute inset-0 bg-linear-to-t from-marque/80 via-marque/30 to-marque/5 mix-blend-multiply" />
-        <span aria-hidden className="absolute top-5 left-5 size-3 rounded-full bg-or shadow" />
-      </div>
-      <div className="relative mx-auto -mt-14 w-[88%] max-w-xs sm:mt-10 sm:mr-0 sm:ml-auto sm:w-[60%] sm:max-w-none">
-        <Apercu />
-      </div>
+    <div className="relative mx-auto aspect-[4/3] w-full max-w-md overflow-hidden rounded-[2rem] shadow-xl sm:aspect-[4/5] lg:max-w-none">
+      <Image
+        src={photoSalon}
+        alt={ta.galeriePhotos.salon}
+        fill
+        preload
+        placeholder="blur"
+        sizes="(min-width: 1024px) 520px, (min-width: 640px) 448px, 100vw"
+        className="object-cover object-[55%_center]"
+      />
     </div>
   );
 }

@@ -19,6 +19,9 @@
   --marque-fonce: #1f004b;
   --marque-texte: #2d026a;
   --or: #fea52b;
+  --or-fonce: #f39200;
+  /* Texte sur fond orange : violet de la charte dans les deux thèmes (8,7:1). */
+  --sur-or: #2d026a;
   /* Logo : violet sur fond clair, blanc sur fond sombre (déclinaisons de la charte). */
   --logo: #2d026a;
   --erreur: #b42318;
@@ -40,6 +43,8 @@
     --marque-fonce: #5530b0;
     --marque-texte: #b9a2f7;
     --or: #fea52b;
+    --or-fonce: #ffb84d;
+    --sur-or: #2d026a;
     --logo: #ffffff;
     --erreur: #f97066;
     --succes: #47cd89;
@@ -74,6 +79,8 @@
   --color-accent: var(--marque-texte);
   /* Orange du logo : décor uniquement (pastilles, filets, texte sur violet). */
   --color-or: var(--or);
+  --color-or-fonce: var(--or-fonce);
+  --color-sur-or: var(--sur-or);
   --color-logo: var(--logo);
   --color-erreur: var(--erreur);
   --color-succes: var(--succes);

@@ -24,10 +24,10 @@ export const t = {
     galerieTexte:
       "Tresses, nattes, coupes, soins : montrez vos plus belles réalisations sur votre page. Vos clientes choisissent leur modèle en photo, puis réservent.",
     galeriePhotos: {
-      salon: "Une coiffeuse tresse les cheveux d'une cliente dans un salon",
-      mains: "Mains d'une coiffeuse séparant les cheveux pour des tresses",
-      tresses: "Gros plan de tresses aux raies carrées",
-      portrait: "Portrait d'une femme aux cheveux afro",
+      salon: "Une coiffeuse en t-shirt Brendly tresse les cheveux d'une cliente souriante",
+      tresses: "Une coiffeuse réalise des tresses sur une cliente",
+      portrait: "Intérieur d'un salon de coiffure aux couleurs de Brendly",
+      mains: "Une coiffeuse souriante entourée de fers et de brosses",
     },
     benefices: [
       {
