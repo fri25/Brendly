@@ -43,8 +43,9 @@ export default function Confidentialite() {
       <ul>
         <li>Enregistrer et gérer votre rendez-vous (exécution du service demandé).</li>
         <li>
-          Vous envoyer la confirmation, le rappel et la demande d&apos;avis par SMS (si vous l&apos;avez accepté) ou par
-          email (si vous l&apos;avez donné).
+          Vous envoyer la confirmation, le rappel et la demande d&apos;avis par email (si vous l&apos;avez donné), par
+          SMS (si vous l&apos;avez accepté, quand ce service sera disponible), ou par WhatsApp : dans ce cas, c&apos;est le
+          salon qui vous écrit depuis son propre téléphone, à partir d&apos;un message préparé par {EDITEUR.nom}.
         </li>
         <li>Permettre au salon de vous reconnaître lors de vos prochaines réservations.</li>
         <li>Gérer les comptes et l&apos;abonnement des salons.</li>
