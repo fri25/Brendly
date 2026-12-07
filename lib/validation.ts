@@ -189,6 +189,8 @@ export const schemaDemandeCreneaux = z
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     /** Avec `jours` : renvoie les jours qui ont au moins un créneau (à partir de `date`). */
     jours: z.coerce.number().int().min(1).max(31).optional(),
+    /** Avec `jours` et `premier=1` : renvoie aussi le jour à afficher et ses créneaux (une seule requête). */
+    premier: z.literal("1").optional(),
   })
   .refine((d) => d.service || d.modele || d.token, { message: "service, modele ou token requis" });
 

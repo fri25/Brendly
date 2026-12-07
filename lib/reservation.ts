@@ -15,6 +15,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, format, parseISO } from "date-fns";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import type { Chrono } from "@/lib/chrono";
 import { calculerCreneaux, choisirSansPreference, type Creneau } from "@/lib/creneaux";
 import { normaliserHeure, type Plage } from "@/lib/horaires";
 
@@ -60,11 +61,14 @@ const COLONNES_SALON =
 
 /** Salon actif dont l'abonnement n'est pas suspendu, sinon null. */
 export async function salonReservable(admin: SupabaseClient, slug: string): Promise<SalonReservable | null> {
-  const { data } = await admin
-    .from("salons")
-    .select(`${COLONNES_SALON}, actif, abonnements(statut)`)
-    .eq("slug", slug)
-    .maybeSingle();
+  return verifierSalon((await requeteSalon(admin, slug)).data);
+}
+
+function requeteSalon(admin: SupabaseClient, slug: string) {
+  return admin.from("salons").select(`${COLONNES_SALON}, actif, abonnements(statut)`).eq("slug", slug).maybeSingle();
+}
+
+function verifierSalon(data: Record<string, unknown> | null): SalonReservable | null {
   if (!data || !data.actif) return null;
   const abonnement = data.abonnements as unknown as { statut: string } | null;
   if (abonnement?.statut === "suspendu") return null;
@@ -188,7 +192,7 @@ async function creneauxDesJours(
   if (o.exclureRdvId) requeteRdv = requeteRdv.neq("id", o.exclureRdvId);
 
   const [horaires, indispos, rdvs, horairesSalon, fermetures] = await Promise.all([
-    admin.from("horaires_coiffeurs").select("coiffeur_id, jour_semaine, heure_debut, heure_fin").in("coiffeur_id", o.coiffeurIds),
+    admin.from("horaires_coiffeurs").select(COLONNES_HORAIRES).in("coiffeur_id", o.coiffeurIds),
     admin
       .from("indisponibilites")
       .select("coiffeur_id, debut, fin")
@@ -196,7 +200,7 @@ async function creneauxDesJours(
       .lt("debut", fin.toISOString())
       .gt("fin", debut.toISOString()),
     requeteRdv,
-    admin.from("horaires_salon").select("jour_semaine, heure_debut, heure_fin").eq("salon_id", salon.id),
+    admin.from("horaires_salon").select(COLONNES_HORAIRES_SALON).eq("salon_id", salon.id),
     admin
       .from("fermetures_salon")
       .select("date_debut, date_fin")
@@ -205,26 +209,55 @@ async function creneauxDesJours(
       .gte("date_fin", premier),
   ]);
 
-  const versPlage = (h: { jour_semaine: number; heure_debut: string; heure_fin: string }): Plage => ({
+  return calculerJours(salon, dates, o, {
+    horaires: horaires.data ?? [],
+    indispos: indispos.data ?? [],
+    rdvs: rdvs.data ?? [],
+    horairesSalon: horairesSalon.data ?? [],
+    fermetures: fermetures.data ?? [],
+  });
+}
+
+const COLONNES_HORAIRES = "coiffeur_id, jour_semaine, heure_debut, heure_fin";
+const COLONNES_HORAIRES_SALON = "jour_semaine, heure_debut, heure_fin";
+
+type HoraireLu = { jour_semaine: number; heure_debut: string; heure_fin: string };
+type DonneesCreneaux = {
+  horaires: (HoraireLu & { coiffeur_id: string })[];
+  indispos: { coiffeur_id: string; debut: string; fin: string }[];
+  rdvs: { id: string; coiffeur_id: string; debut: string; fin: string }[];
+  horairesSalon: HoraireLu[];
+  fermetures: { date_debut: string; date_fin: string }[];
+};
+
+/** Calcul pur (sans requête) des créneaux de chaque jour, à partir des données chargées. */
+function calculerJours(
+  salon: SalonReservable,
+  dates: string[],
+  o: Omit<OptionsCreneaux, "date">,
+  donnees: DonneesCreneaux,
+): Map<string, ResultatJour> {
+  const resultat = new Map<string, ResultatJour>();
+  // Les données peuvent couvrir tout le salon : on ne garde que les coiffeurs demandés.
+  const ids = new Set(o.coiffeurIds);
+  const rdvs = donnees.rdvs.filter((r) => ids.has(r.coiffeur_id) && r.id !== o.exclureRdvId);
+  const versPlage = (h: HoraireLu): Plage => ({
     jour: h.jour_semaine,
     debut: normaliserHeure(h.heure_debut),
     fin: normaliserHeure(h.heure_fin),
   });
-  const plagesSalon = (horairesSalon.data ?? []).map(versPlage);
+  const plagesSalon = donnees.horairesSalon.map(versPlage);
   const coiffeurs = o.coiffeurIds.map((id) => ({
     id,
-    horaires: (horaires.data ?? []).filter((h) => h.coiffeur_id === id).map(versPlage),
-    occupations: [
-      ...(indispos.data ?? []).filter((i) => i.coiffeur_id === id),
-      ...(rdvs.data ?? []).filter((r) => r.coiffeur_id === id),
-    ],
+    horaires: donnees.horaires.filter((h) => h.coiffeur_id === id).map(versPlage),
+    occupations: [...donnees.indispos.filter((i) => i.coiffeur_id === id), ...rdvs.filter((r) => r.coiffeur_id === id)],
   }));
 
   for (const date of dates) {
     const bornes = bornesJour(date, salon.fuseau_horaire);
     // Charge du jour : nombre de rendez-vous de chaque coiffeur ce jour-là (choix « sans préférence »).
     const charge = new Map<string, number>();
-    for (const r of rdvs.data ?? []) {
+    for (const r of rdvs) {
       if (new Date(r.debut) < bornes.fin && new Date(r.fin) > bornes.debut) {
         charge.set(r.coiffeur_id, (charge.get(r.coiffeur_id) ?? 0) + 1);
       }
@@ -237,7 +270,7 @@ async function creneauxDesJours(
       delaiMinH: salon.delai_min_reservation_h,
       delaiMaxJ: salon.delai_max_reservation_j,
       horairesSalon: plagesSalon,
-      fermetures: (fermetures.data ?? []).filter((f) => f.date_debut <= date && f.date_fin >= date),
+      fermetures: donnees.fermetures.filter((f) => f.date_debut <= date && f.date_fin >= date),
       coiffeurs,
     });
     resultat.set(date, { creneaux, charge });
@@ -250,6 +283,171 @@ function dateDansLaFenetre(date: string, salon: SalonReservable, maintenant: Dat
   const aujourdhui = formatInTimeZone(maintenant, salon.fuseau_horaire, "yyyy-MM-dd");
   const limite = format(addDays(parseISO(aujourdhui), salon.delai_max_reservation_j), "yyyy-MM-dd");
   return date >= aujourdhui && date <= limite;
+}
+
+
+// =============================================================================
+// Recherche publique : tout en UN aller-retour
+// =============================================================================
+
+/** Marge autour des jours demandés : le fuseau du salon n'est connu qu'avec la réponse (UTC−12 à UTC+14). */
+const MARGE_FUSEAU_MS = 14 * 3600_000;
+
+type ContexteRecherche = { salon: SalonReservable; prestation: Prestation; donnees: DonneesCreneaux };
+
+const LIENS_ACTIFS = "coiffeurs_services(coiffeur_id, coiffeurs!inner(actif))";
+
+/**
+ * Salon, prestation et occupations chargés en parallèle, chaque requête filtrée par
+ * le slug du salon (jointure) : un seul aller-retour vers la base au lieu de quatre
+ * à la suite (salon → service → coiffeurs → occupations). Mêmes vérifications que
+ * salonReservable() et resoudrePrestation().
+ */
+async function chargerRecherche(
+  admin: SupabaseClient,
+  d: Pick<DemandeCreneaux, "slug" | "serviceId" | "modeleId">,
+  dates: string[],
+): Promise<Resultat<ContexteRecherche>> {
+  if (!d.serviceId && !d.modeleId) return echec("prestation_inconnue");
+  const lendemain = format(addDays(parseISO(dates.at(-1)!), 1), "yyyy-MM-dd");
+  const debut = new Date(Date.parse(`${dates[0]}T00:00:00Z`) - MARGE_FUSEAU_MS).toISOString();
+  const fin = new Date(Date.parse(`${lendemain}T00:00:00Z`) + MARGE_FUSEAU_MS).toISOString();
+
+  const requetePrestation = d.modeleId
+    ? admin
+        .from("modeles")
+        .select(`service_id, duree_min, salons!inner(slug), services!inner(id, duree_min, actif, ${LIENS_ACTIFS})`)
+        .eq("id", d.modeleId)
+        .eq("actif", true)
+        .eq("salons.slug", d.slug)
+        .eq("services.actif", true)
+        .eq("services.coiffeurs_services.coiffeurs.actif", true)
+        .maybeSingle()
+    : admin
+        .from("services")
+        .select(`id, duree_min, salons!inner(slug), ${LIENS_ACTIFS}`)
+        .eq("id", d.serviceId!)
+        .eq("actif", true)
+        .eq("salons.slug", d.slug)
+        .eq("coiffeurs_services.coiffeurs.actif", true)
+        .maybeSingle();
+
+  const [salonLu, prestationLue, horaires, indispos, rdvs, horairesSalon, fermetures] = await Promise.all([
+    requeteSalon(admin, d.slug),
+    requetePrestation,
+    admin.from("horaires_coiffeurs").select(`${COLONNES_HORAIRES}, coiffeurs!inner(salons!inner(slug))`).eq("coiffeurs.salons.slug", d.slug),
+    admin
+      .from("indisponibilites")
+      .select("coiffeur_id, debut, fin, coiffeurs!inner(salons!inner(slug))")
+      .eq("coiffeurs.salons.slug", d.slug)
+      .lt("debut", fin)
+      .gt("fin", debut),
+    admin
+      .from("rendez_vous")
+      .select("id, coiffeur_id, debut, fin, salons!inner(slug)")
+      .eq("salons.slug", d.slug)
+      .in("statut", STATUTS_ACTIFS)
+      .lt("debut", fin)
+      .gt("fin", debut),
+    admin.from("horaires_salon").select(`${COLONNES_HORAIRES_SALON}, salons!inner(slug)`).eq("salons.slug", d.slug),
+    admin
+      .from("fermetures_salon")
+      .select("date_debut, date_fin, salons!inner(slug)")
+      .eq("salons.slug", d.slug)
+      .lte("date_debut", dates.at(-1)!)
+      .gte("date_fin", dates[0]),
+  ]);
+  for (const lu of [salonLu, prestationLue, horaires, indispos, rdvs, horairesSalon, fermetures]) {
+    if (lu.error) {
+      console.error("Recherche de créneaux :", lu.error);
+      return echec("erreur");
+    }
+  }
+
+  const salon = verifierSalon(salonLu.data);
+  if (!salon) return echec("salon_indisponible");
+
+  type ServiceLu = { id: string; duree_min: number; coiffeurs_services: { coiffeur_id: string }[] };
+  let service: ServiceLu | null;
+  let dureeModele: number | null = null;
+  if (d.modeleId) {
+    const modele = prestationLue.data as { service_id: string; duree_min: number | null; services: ServiceLu } | null;
+    if (!modele || (d.serviceId && d.serviceId !== modele.service_id)) return echec("prestation_inconnue");
+    service = modele.services;
+    dureeModele = modele.duree_min;
+  } else {
+    service = prestationLue.data as ServiceLu | null;
+  }
+  if (!service) return echec("prestation_inconnue");
+
+  return {
+    ok: true,
+    valeur: {
+      salon,
+      prestation: {
+        serviceId: service.id,
+        modeleId: d.modeleId,
+        dureeMin: dureeModele ?? service.duree_min,
+        coiffeursEligibles: service.coiffeurs_services.map((l) => l.coiffeur_id).sort(),
+      },
+      donnees: {
+        horaires: (horaires.data ?? []) as DonneesCreneaux["horaires"],
+        indispos: (indispos.data ?? []) as DonneesCreneaux["indispos"],
+        rdvs: (rdvs.data ?? []) as DonneesCreneaux["rdvs"],
+        horairesSalon: (horairesSalon.data ?? []) as DonneesCreneaux["horairesSalon"],
+        fermetures: (fermetures.data ?? []) as DonneesCreneaux["fermetures"],
+      },
+    },
+  };
+}
+
+/** Jours libres sur `nbJours` à partir de d.date, et créneaux du jour à afficher, en une seule passe. */
+export type JoursEtCreneaux = { disponibles: string[]; date: string; creneaux: Creneau[] };
+
+async function rechercherPublique(
+  admin: SupabaseClient,
+  d: DemandeCreneaux,
+  nbJours: number,
+  maintenant: Date,
+  chrono?: Chrono,
+): Promise<Resultat<JoursEtCreneaux>> {
+  const toutes = Array.from({ length: Math.min(Math.max(nbJours, 1), JOURS_DISPONIBILITES_MAX) }, (_, i) =>
+    format(addDays(parseISO(d.date), i), "yyyy-MM-dd"),
+  );
+  const ctx = await chargerRecherche(admin, d, toutes);
+  chrono?.etape("donnees");
+  if (!ctx.ok) return ctx;
+  const { salon, prestation, donnees } = ctx.valeur;
+  if (d.coiffeurId && !prestation.coiffeursEligibles.includes(d.coiffeurId)) return echec("coiffeur_inconnu");
+
+  const dates = toutes.filter((date) => dateDansLaFenetre(date, salon, maintenant));
+  const options = { dureeMin: prestation.dureeMin, coiffeurIds: d.coiffeurId ? [d.coiffeurId] : prestation.coiffeursEligibles, maintenant };
+  const parJour = calculerJours(salon, dates, options, donnees);
+  const disponibles = dates.filter((date) => (parJour.get(date)?.creneaux.length ?? 0) > 0);
+  // Jour affiché : celui demandé s'il a des créneaux, sinon le premier jour libre.
+  const date = disponibles.includes(d.date) ? d.date : (disponibles[0] ?? d.date);
+  const jour = parJour.get(date);
+  const creneaux = !jour ? [] : d.coiffeurId ? jour.creneaux : choisirSansPreference(jour.creneaux, jour.charge);
+  chrono?.etape("calcul");
+  return { ok: true, valeur: { disponibles, date, creneaux } };
+}
+
+/** Jours libres + créneaux du premier jour utile : ce qu'affiche l'étape « Date et heure » à l'ouverture. */
+export async function rechercherJoursEtCreneaux(
+  admin: SupabaseClient,
+  d: DemandeCreneaux,
+  nbJours: number,
+  maintenant = new Date(),
+  chrono?: Chrono,
+): Promise<Resultat<JoursEtCreneaux>> {
+  if (d.token) {
+    const jours = await rechercherJoursDisponibles(admin, d, nbJours, maintenant, chrono);
+    if (!jours.ok) return jours;
+    const date = jours.valeur.includes(d.date) ? d.date : (jours.valeur[0] ?? d.date);
+    const creneaux = await rechercherCreneaux(admin, { ...d, date }, maintenant, chrono);
+    return creneaux.ok ? { ok: true, valeur: { disponibles: jours.valeur, date, creneaux: creneaux.valeur } } : creneaux;
+  }
+  return rechercherPublique(admin, d, nbJours, maintenant, chrono);
 }
 
 // =============================================================================
@@ -270,35 +468,32 @@ export async function rechercherCreneaux(
   admin: SupabaseClient,
   d: DemandeCreneaux,
   maintenant = new Date(),
+  chrono?: Chrono,
 ): Promise<Resultat<Creneau[]>> {
+  if (!d.token) {
+    // Un seul jour : le jour demandé, tel quel (même s'il est complet).
+    const r = await rechercherPublique(admin, d, 1, maintenant, chrono);
+    if (!r.ok) return r;
+    return { ok: true, valeur: r.valeur.date === d.date ? r.valeur.creneaux : [] };
+  }
+
   const salon = await salonReservable(admin, d.slug);
+  chrono?.etape("salon");
   if (!salon) return echec("salon_indisponible");
   if (!dateDansLaFenetre(d.date, salon, maintenant)) return { ok: true, valeur: [] };
 
-  if (d.token) {
-    const rdv = await rdvActifParToken(admin, salon.id, d.token);
-    if (!rdv) return echec("rdv_introuvable");
-    const { creneaux } = await creneauxDuJour(admin, salon, {
-      date: d.date,
-      dureeMin: dureeEnMinutes(rdv),
-      coiffeurIds: [rdv.coiffeur_id],
-      maintenant,
-      exclureRdvId: rdv.id,
-    });
-    return { ok: true, valeur: creneaux };
-  }
-
-  const prestation = await resoudrePrestation(admin, salon.id, d.serviceId, d.modeleId);
-  if (!prestation) return echec("prestation_inconnue");
-  if (d.coiffeurId && !prestation.coiffeursEligibles.includes(d.coiffeurId)) return echec("coiffeur_inconnu");
-
-  const { creneaux, charge } = await creneauxDuJour(admin, salon, {
+  // Lien client : déplacement du rendez-vous (même coiffeur, même durée).
+  const rdv = await rdvActifParToken(admin, salon.id, d.token);
+  if (!rdv) return echec("rdv_introuvable");
+  const { creneaux } = await creneauxDuJour(admin, salon, {
     date: d.date,
-    dureeMin: prestation.dureeMin,
-    coiffeurIds: d.coiffeurId ? [d.coiffeurId] : prestation.coiffeursEligibles,
+    dureeMin: dureeEnMinutes(rdv),
+    coiffeurIds: [rdv.coiffeur_id],
     maintenant,
+    exclureRdvId: rdv.id,
   });
-  return { ok: true, valeur: d.coiffeurId ? creneaux : choisirSansPreference(creneaux, charge) };
+  chrono?.etape("creneaux");
+  return { ok: true, valeur: creneaux };
 }
 
 /** Nombre maximal de jours examinés en une demande de disponibilités. */
@@ -313,26 +508,25 @@ export async function rechercherJoursDisponibles(
   d: DemandeCreneaux,
   nbJours: number,
   maintenant = new Date(),
+  chrono?: Chrono,
 ): Promise<Resultat<string[]>> {
+  if (!d.token) {
+    const r = await rechercherPublique(admin, d, nbJours, maintenant, chrono);
+    return r.ok ? { ok: true, valeur: r.valeur.disponibles } : r;
+  }
   const salon = await salonReservable(admin, d.slug);
+  chrono?.etape("salon");
   if (!salon) return echec("salon_indisponible");
   const dates = Array.from({ length: Math.min(Math.max(nbJours, 1), JOURS_DISPONIBILITES_MAX) }, (_, i) =>
     format(addDays(parseISO(d.date), i), "yyyy-MM-dd"),
   ).filter((date) => dateDansLaFenetre(date, salon, maintenant));
 
-  let options: Omit<OptionsCreneaux, "date">;
-  if (d.token) {
-    const rdv = await rdvActifParToken(admin, salon.id, d.token);
-    if (!rdv) return echec("rdv_introuvable");
-    options = { dureeMin: dureeEnMinutes(rdv), coiffeurIds: [rdv.coiffeur_id], maintenant, exclureRdvId: rdv.id };
-  } else {
-    const prestation = await resoudrePrestation(admin, salon.id, d.serviceId, d.modeleId);
-    if (!prestation) return echec("prestation_inconnue");
-    if (d.coiffeurId && !prestation.coiffeursEligibles.includes(d.coiffeurId)) return echec("coiffeur_inconnu");
-    options = { dureeMin: prestation.dureeMin, coiffeurIds: d.coiffeurId ? [d.coiffeurId] : prestation.coiffeursEligibles, maintenant };
-  }
+  const rdv = await rdvActifParToken(admin, salon.id, d.token);
+  if (!rdv) return echec("rdv_introuvable");
+  const options = { dureeMin: dureeEnMinutes(rdv), coiffeurIds: [rdv.coiffeur_id], maintenant, exclureRdvId: rdv.id };
 
   const parJour = await creneauxDesJours(admin, salon, dates, options);
+  chrono?.etape("jours");
   return { ok: true, valeur: dates.filter((date) => (parJour.get(date)?.creneaux.length ?? 0) > 0) };
 }
 

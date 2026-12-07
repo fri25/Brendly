@@ -13,6 +13,7 @@ import {
   rdvParToken,
   rechercherCreneaux,
   rechercherJoursDisponibles,
+  rechercherJoursEtCreneaux,
   type DemandeReservation,
 } from "@/lib/reservation";
 import { admin, creerProprietaire, nettoyer, type Proprietaire } from "./aide-supabase";
@@ -110,6 +111,41 @@ describe("recherche de créneaux", () => {
     // Coiffeur qui ne travaille que le lundi.
     const seule = await rechercherJoursDisponibles(admin, { ...base, coiffeurId: binta, date: "2030-01-13" }, 7, MAINTENANT);
     expect(seule).toEqual({ ok: true, valeur: ["2030-01-14"] });
+  });
+  it("jours + créneaux en une requête : premier jour libre et ses créneaux, identiques à la recherche du jour", async () => {
+    const base = { slug: A.slug, serviceId: A.serviceId, modeleId: null, coiffeurId: null };
+    // Dimanche 13 : fermé → on affiche directement lundi 14.
+    const r = await rechercherJoursEtCreneaux(admin, { ...base, date: "2030-01-13" }, 7, MAINTENANT);
+    expect(r.ok && r.valeur.date).toBe("2030-01-14");
+    expect(r.ok && r.valeur.disponibles).toEqual(["2030-01-14", "2030-01-16", "2030-01-18"]);
+    const jour = await rechercherCreneaux(admin, { ...base, date: "2030-01-14" }, MAINTENANT);
+    expect(r.ok && r.valeur.creneaux).toEqual(jour.ok && jour.valeur);
+
+    // Jour demandé disponible (retour sur l'étape) : on le garde.
+    const garde = await rechercherJoursEtCreneaux(admin, { ...base, date: "2030-01-16" }, 3, MAINTENANT);
+    expect(garde.ok && garde.valeur.date).toBe("2030-01-16");
+  });
+
+  it("un coiffeur désactivé n'est plus proposé", async () => {
+    await admin.from("coiffeurs").update({ actif: false }).eq("id", binta).throwOnError();
+    try {
+      const base = { slug: A.slug, serviceId: A.serviceId, modeleId: null, date: "2030-01-14" };
+      expect(await rechercherCreneaux(admin, { ...base, coiffeurId: binta }, MAINTENANT)).toEqual({ ok: false, erreur: "coiffeur_inconnu" });
+      const r = await rechercherCreneaux(admin, { ...base, coiffeurId: null }, MAINTENANT);
+      expect(r.ok && r.valeur.every((c) => c.coiffeurId === A.coiffeurId)).toBe(true);
+    } finally {
+      await admin.from("coiffeurs").update({ actif: true }).eq("id", binta).throwOnError();
+    }
+  });
+
+  it("refuse le modèle d'un autre salon ; les rendez-vous d'un autre salon ne bloquent rien", async () => {
+    const { data: modeleB } = await admin
+      .from("modeles").insert({ salon_id: B.salonId, titre: "Modèle de B", service_id: B.serviceId, duree_min: 60 })
+      .select("id").single().throwOnError();
+    const r = await rechercherCreneaux(admin, { slug: A.slug, serviceId: null, modeleId: modeleB!.id, coiffeurId: null, date: "2030-01-14" }, MAINTENANT);
+    expect(r).toEqual({ ok: false, erreur: "prestation_inconnue" });
+    expect(await rechercherCreneaux(admin, { slug: "salon-qui-n-existe-pas", serviceId: A.serviceId, modeleId: null, coiffeurId: null, date: "2030-01-14" }, MAINTENANT))
+      .toEqual({ ok: false, erreur: "salon_indisponible" });
   });
 });
 

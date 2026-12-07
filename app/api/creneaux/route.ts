@@ -1,5 +1,7 @@
 import { connection } from "next/server";
-import { rechercherCreneaux, rechercherJoursDisponibles } from "@/lib/reservation";
+import { Chrono } from "@/lib/chrono";
+import type { Creneau } from "@/lib/creneaux";
+import { rechercherCreneaux, rechercherJoursDisponibles, rechercherJoursEtCreneaux } from "@/lib/reservation";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/textes";
 import { schemaDemandeCreneaux } from "@/lib/validation";
@@ -9,8 +11,13 @@ import { schemaDemandeCreneaux } from "@/lib/validation";
  * Créneaux libres calculés côté serveur (source de vérité unique).
  * Avec `token` : créneaux pour déplacer ce rendez-vous (même service, même coiffeur).
  * Avec `jours=N` : { disponibles: [dates] }, les jours qui ont au moins un créneau à partir de `date`.
+ * Avec `jours=N&premier=1` : { disponibles, date, creneaux } : en plus, le jour à afficher (`date` s'il
+ * a des créneaux, sinon le premier jour libre) et ses créneaux. C'est l'appel d'ouverture de l'étape
+ * « Date et heure » : une seule requête au lieu de deux à la suite.
+ * Chaque réponse porte un en-tête Server-Timing (durée de chaque étape).
  */
 export async function GET(request: Request) {
+  const chrono = new Chrono();
   await connection();
   const params = Object.fromEntries(new URL(request.url).searchParams);
   const demande = schemaDemandeCreneaux.safeParse(params);
@@ -25,25 +32,39 @@ export async function GET(request: Request) {
     date: d.date,
     token: d.token,
   };
+  const entetes = () => {
+    chrono.journaliserSiLent(`/api/creneaux${d.jours ? " (jours)" : ""}`);
+    return { "Cache-Control": "no-store", "Server-Timing": chrono.entete() };
+  };
 
-  if (d.jours) {
-    const j = await rechercherJoursDisponibles(creerClientAdmin(), requete, d.jours);
+  if (d.jours && d.premier) {
+    const j = await rechercherJoursEtCreneaux(creerClientAdmin(), requete, d.jours, new Date(), chrono);
     if (!j.ok) {
       const statut = j.erreur === "salon_indisponible" || j.erreur === "rdv_introuvable" ? 404 : 400;
-      return Response.json({ erreur: t.erreursReservation[j.erreur], code: j.erreur }, { status: statut });
+      return Response.json({ erreur: t.erreursReservation[j.erreur], code: j.erreur }, { status: statut, headers: entetes() });
     }
-    return Response.json({ disponibles: j.valeur }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ disponibles: j.valeur.disponibles, date: j.valeur.date, creneaux: versJson(j.valeur.creneaux) }, { headers: entetes() });
   }
 
-  const r = await rechercherCreneaux(creerClientAdmin(), requete);
+  if (d.jours) {
+    const j = await rechercherJoursDisponibles(creerClientAdmin(), requete, d.jours, new Date(), chrono);
+    if (!j.ok) {
+      const statut = j.erreur === "salon_indisponible" || j.erreur === "rdv_introuvable" ? 404 : 400;
+      return Response.json({ erreur: t.erreursReservation[j.erreur], code: j.erreur }, { status: statut, headers: entetes() });
+    }
+    return Response.json({ disponibles: j.valeur }, { headers: entetes() });
+  }
+
+  const r = await rechercherCreneaux(creerClientAdmin(), requete, new Date(), chrono);
 
   if (!r.ok) {
     const statut = r.erreur === "salon_indisponible" || r.erreur === "rdv_introuvable" ? 404 : 400;
-    return Response.json({ erreur: t.erreursReservation[r.erreur], code: r.erreur }, { status: statut });
+    return Response.json({ erreur: t.erreursReservation[r.erreur], code: r.erreur }, { status: statut, headers: entetes() });
   }
 
-  return Response.json(
-    { creneaux: r.valeur.map((c) => ({ debut: c.debut.toISOString(), fin: c.fin.toISOString(), coiffeurId: c.coiffeurId })) },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return Response.json({ creneaux: versJson(r.valeur) }, { headers: entetes() });
+}
+
+function versJson(creneaux: Creneau[]) {
+  return creneaux.map((c) => ({ debut: c.debut.toISOString(), fin: c.fin.toISOString(), coiffeurId: c.coiffeurId }));
 }

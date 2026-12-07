@@ -10,6 +10,42 @@ export type CreneauApi = { debut: string; fin: string; coiffeurId: string };
 
 const JOURS_AFFICHES_MAX = 21;
 
+type Ouverture = { disponibles: string[]; date: string; creneaux: CreneauApi[] };
+
+/** Requête d'ouverture : jours libres + jour à afficher et ses créneaux, en un seul appel. */
+export function urlOuverture(slug: string, date: string, nbJours: number, requete: Record<string, string>): string {
+  return `/api/creneaux?${new URLSearchParams({ slug, date, jours: String(nbJours), premier: "1", ...requete })}`;
+}
+
+/** Nombre de jours de la bande (aujourd'hui compris). */
+export function nbJoursBande(joursMax: number): number {
+  return Math.min(joursMax, JOURS_AFFICHES_MAX) + 1;
+}
+
+// Préchargement (dès l'étape « Coiffeur ») : la réponse attend ici d'être utilisée, 30 s au plus.
+const DUREE_PRECHARGEMENT_MS = 30_000;
+const precharges = new Map<string, { promesse: Promise<Ouverture | null>; le: number }>();
+
+function chargerOuverture(url: string): Promise<Ouverture | null> {
+  return fetch(url, { cache: "no-store" })
+    .then((r) => (r.ok ? (r.json() as Promise<Ouverture>) : null))
+    .catch(() => null);
+}
+
+/** Lance la requête d'ouverture en avance ; ChoixCreneau la reprendra si elle est encore fraîche. */
+export function prechargerCreneaux(url: string): void {
+  const existant = precharges.get(url);
+  if (existant && Date.now() - existant.le < DUREE_PRECHARGEMENT_MS) return;
+  precharges.set(url, { promesse: chargerOuverture(url), le: Date.now() });
+}
+
+/** Réponse préchargée (une seule fois) ou nouvelle requête. */
+function ouverture(url: string): Promise<Ouverture | null> {
+  const p = precharges.get(url);
+  precharges.delete(url);
+  return p && Date.now() - p.le < DUREE_PRECHARGEMENT_MS ? p.promesse : chargerOuverture(url);
+}
+
 /** Moments de la journée (heure du salon) : une longue grille d'heures devient trois blocs lisibles. */
 const MOMENTS = [
   { libelle: t.parcours.matin, avant: 12 },
@@ -21,6 +57,10 @@ const MOMENTS = [
  * Choix d'une date puis d'un créneau. Les créneaux viennent TOUJOURS de
  * /api/creneaux (le serveur est la seule source de vérité) ; les heures sont
  * affichées dans le fuseau du salon, quel que soit celui du téléphone.
+ *
+ * À l'ouverture, un seul appel ramène les jours libres ET les créneaux du jour à
+ * afficher (le premier jour libre si aujourd'hui est complet) ; ensuite, chaque
+ * jour touché est chargé seul.
  */
 export function ChoixCreneau({
   slug,
@@ -48,49 +88,75 @@ export function ChoixCreneau({
   onChangerDate?: () => void;
   /** Incrémenter pour forcer un nouveau chargement (créneau pris entre-temps). */
   version?: number;
-  /** Jour affiché à l'ouverture (ex. celui déjà choisi), sinon aujourd'hui. */
+  /** Jour affiché à l'ouverture (ex. celui déjà choisi), sinon le premier jour libre. */
   dateInitiale?: string | null;
   /** Délai d'annulation du salon (heures) : les créneaux plus proches sont signalés comme non modifiables. */
   delaiModificationH?: number;
 }) {
-  const jours = Array.from({ length: Math.min(joursMax, JOURS_AFFICHES_MAX) + 1 }, (_, i) =>
-    format(addDays(parseISO(aujourdhui), i), "yyyy-MM-dd"),
-  );
-  const [date, setDate] = useState(dateInitiale && jours.includes(dateInitiale) ? dateInitiale : jours[0]);
-  // Le client n'a pas encore touché à la date : on peut l'amener sur le premier jour qui a des créneaux.
-  const dateImposee = useRef(Boolean(dateInitiale && jours.includes(dateInitiale)));
+  const jours = Array.from({ length: nbJoursBande(joursMax) }, (_, i) => format(addDays(parseISO(aujourdhui), i), "yyyy-MM-dd"));
+  const dateImposee = Boolean(dateInitiale && jours.includes(dateInitiale));
+  const [date, setDate] = useState(dateImposee ? dateInitiale! : jours[0]);
+  // Jour touché par le client avant la réponse d'ouverture : il prime, on ne le déplace plus.
+  const jourTouche = useRef<string | null>(null);
 
-  // Jours qui ont au moins un créneau : les autres (fermés, complets) sont grisés.
-  const requeteJours = new URLSearchParams({ slug, date: jours[0], jours: String(jours.length), ...requete }).toString();
-  const cleJours = `${requeteJours}#${version}`;
-  const [disponibles, setDisponibles] = useState<{ cle: string; jours: Set<string> } | null>(null);
-  const joursConnus = disponibles?.cle === cleJours ? disponibles.jours : null;
-
-  useEffect(() => {
-    let annule = false;
-    fetch(`/api/creneaux?${requeteJours}`, { cache: "no-store" })
-      .then(async (r) => {
-        if (!r.ok || annule) return;
-        const { disponibles: liste } = (await r.json()) as { disponibles: string[] };
-        const ensemble = new Set(liste);
-        setDisponibles({ cle: cleJours, jours: ensemble });
-        if (!dateImposee.current && liste.length > 0) {
-          setDate((actuelle) => (ensemble.has(actuelle) ? actuelle : liste[0]));
-        }
-      })
-      .catch(() => {
-        // Sans cette information, tous les jours restent cliquables : rien de bloquant.
-      });
-    return () => {
-      annule = true;
-    };
-  }, [cleJours, requeteJours]);
+  // Ouverture : jours libres (les autres, fermés ou complets, sont grisés) + créneaux du premier jour utile.
+  const urlDOuverture = urlOuverture(slug, dateImposee ? dateInitiale! : jours[0], jours.length, requete);
+  const cleOuverture = `${urlDOuverture}#${version}`;
+  const [disponibles, setDisponibles] = useState<{ cle: string; jours: Set<string> | null } | null>(null);
+  const ouvertureFaite = disponibles?.cle === cleOuverture;
+  const joursConnus = ouvertureFaite ? disponibles.jours : null;
 
   const parametres = new URLSearchParams({ slug, date, ...requete }).toString();
   const cle = `${parametres}#${version}`;
   const [resultat, setResultat] = useState<{ cle: string; creneaux: CreneauApi[]; erreur?: string; recuLe?: number } | null>(null);
   const chargement = resultat?.cle !== cle;
   const bandeJours = useRef<HTMLDivElement>(null);
+  const cleDuJour = (j: string) => `${new URLSearchParams({ slug, date: j, ...requete })}#${version}`;
+
+  useEffect(() => {
+    let annule = false;
+    ouverture(urlDOuverture).then((o) => {
+      if (annule) return;
+      // Échec : tous les jours restent cliquables et le jour affiché est chargé seul (effet suivant).
+      setDisponibles({ cle: cleOuverture, jours: o ? new Set(o.disponibles) : null });
+      if (!o) return;
+      const recuLe = Date.now();
+      const touche = jourTouche.current;
+      if (touche) {
+        // Le client a déjà choisi un autre jour : ses créneaux arrivent par l'effet suivant.
+        if (touche === o.date) setResultat({ cle: cleDuJour(o.date), creneaux: o.creneaux, recuLe });
+      } else if (dateImposee && o.date !== dateInitiale) {
+        // Jour imposé (retour sur l'étape, créneau pris) devenu complet : on le montre vide.
+        setResultat({ cle: cleDuJour(dateInitiale!), creneaux: [], recuLe });
+      } else {
+        setDate(o.date);
+        setResultat({ cle: cleDuJour(o.date), creneaux: o.creneaux, recuLe });
+      }
+    });
+    return () => {
+      annule = true;
+    };
+    // cleOuverture résume toutes les dépendances (URL d'ouverture + version).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleOuverture]);
+
+  // Jour touché par le client (ou ouverture en échec) : chargement de ce seul jour.
+  const dejaCharge = resultat?.cle === cle;
+  useEffect(() => {
+    if (!ouvertureFaite || dejaCharge) return;
+    let annule = false;
+    fetch(`/api/creneaux?${parametres}`, { cache: "no-store" })
+      .then(async (r) => {
+        const corps = await r.json();
+        if (!annule) setResultat({ cle, creneaux: r.ok ? corps.creneaux : [], erreur: r.ok ? undefined : corps.erreur, recuLe: Date.now() });
+      })
+      .catch(() => {
+        if (!annule) setResultat({ cle, creneaux: [], erreur: t.commun.erreur });
+      });
+    return () => {
+      annule = true;
+    };
+  }, [cle, parametres, ouvertureFaite, dejaCharge]);
 
   // Jour choisi plus loin dans la bande (retour sur l'étape, premier jour libre) : on le ramène à l'écran.
   useEffect(() => {
@@ -109,21 +175,6 @@ export function ChoixCreneau({
       return h < m.avant && (i === 0 || h >= MOMENTS[i - 1].avant);
     }),
   })).filter((m) => m.creneaux.length > 0);
-
-  useEffect(() => {
-    let annule = false;
-    fetch(`/api/creneaux?${parametres}`, { cache: "no-store" })
-      .then(async (r) => {
-        const corps = await r.json();
-        if (!annule) setResultat({ cle, creneaux: r.ok ? corps.creneaux : [], erreur: r.ok ? undefined : corps.erreur, recuLe: Date.now() });
-      })
-      .catch(() => {
-        if (!annule) setResultat({ cle, creneaux: [], erreur: t.commun.erreur });
-      });
-    return () => {
-      annule = true;
-    };
-  }, [cle, parametres]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -151,7 +202,7 @@ export function ChoixCreneau({
                 aria-label={complet ? `${format(d, "EEEE d MMMM", { locale: fr })}, ${t.parcours.jourComplet}` : undefined}
                 onClick={() => {
                   if (complet) return;
-                  dateImposee.current = true;
+                  jourTouche.current = j;
                   setDate(j);
                   onChangerDate?.();
                 }}
@@ -175,9 +226,7 @@ export function ChoixCreneau({
       </div>
 
       {chargement ? (
-        <p className="text-sm text-attenue" aria-live="polite">
-          {t.parcours.chargement}
-        </p>
+        <SqueletteCreneaux />
       ) : resultat?.erreur ? (
         <p className="text-sm text-erreur">{resultat.erreur}</p>
       ) : resultat && resultat.creneaux.length === 0 ? (
@@ -235,5 +284,26 @@ function FlecheBande({ sens, bande }: { sens: 1 | -1; bande: React.RefObject<HTM
     >
       {sens === 1 ? "›" : "‹"}
     </button>
+  );
+}
+
+/** Pendant le chargement : la forme de la grille des heures, plutôt qu'un texte seul. */
+function SqueletteCreneaux() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy="true">
+      <p className="sr-only" role="status">
+        {t.parcours.chargement}
+      </p>
+      {[8, 4].map((n, i) => (
+        <div key={i} className="flex flex-col gap-2" aria-hidden>
+          <span className="h-3 w-20 animate-pulse rounded bg-bordure/60" />
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+            {Array.from({ length: n }, (_, k) => (
+              <span key={k} className="h-11 animate-pulse rounded-xl border border-bordure bg-bordure/40" />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

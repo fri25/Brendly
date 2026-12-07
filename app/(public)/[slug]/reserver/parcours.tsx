@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
-import { ChoixCreneau, type CreneauApi } from "@/components/choix-creneau";
+import { ChoixCreneau, nbJoursBande, prechargerCreneaux, urlOuverture, type CreneauApi } from "@/components/choix-creneau";
 import { IconeCoche, IconeGroupe, IconeHorloge } from "@/components/icones";
 import { Alerte, Bouton, CaseACocher, Champ } from "@/components/ui";
 import { formaterDuree, formaterPrix } from "@/lib/format";
@@ -267,6 +267,21 @@ export function ParcoursReservation({
 
   const requete: Record<string, string> = modeleId ? { modele: modeleId } : serviceId ? { service: serviceId } : {};
   if (coiffeurId) requete.coiffeur = coiffeurId;
+
+  // Pendant que le client choisit son coiffeur, les créneaux se chargent déjà (« sans préférence »
+  // et chaque coiffeur s'ils sont peu nombreux) : l'étape « Date et heure » s'ouvre sans attendre.
+  const prestationChoisie = modeleId ? { modele: modeleId } : serviceId ? { service: serviceId } : null;
+  const clePrestation = prestationChoisie ? JSON.stringify(prestationChoisie) : null;
+  const idsEligibles = eligibles.map((c) => c.id).join(",");
+  useEffect(() => {
+    if (etape !== 2 || !clePrestation) return;
+    const base = JSON.parse(clePrestation) as Record<string, string>;
+    const nbJours = nbJoursBande(salon.delai_max_reservation_j);
+    const ids = idsEligibles ? idsEligibles.split(",") : [];
+    for (const extra of [{}, ...(ids.length <= 4 ? ids.map((id) => ({ coiffeur: id })) : [])]) {
+      prechargerCreneaux(urlOuverture(salon.slug, jourChoisi ?? aujourdhui, nbJours, { ...base, ...extra }));
+    }
+  }, [etape, clePrestation, idsEligibles, salon.slug, salon.delai_max_reservation_j, jourChoisi, aujourdhui]);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-10">
