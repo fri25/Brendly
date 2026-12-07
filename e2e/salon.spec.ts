@@ -144,6 +144,55 @@ test.describe("agenda du salon", () => {
     await expect(page.getByText("Terminé", { exact: true }).first()).toBeVisible();
   });
 
+  test("rappel WhatsApp en 2 gestes depuis l'agenda, puis rendez-vous marqué « Rappel envoyé »", async ({ page }) => {
+    // wa.me intercepté : rien ne part vers WhatsApp pendant les tests.
+    await page.context().route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp" }));
+    const demain = jourSalon(1);
+    await creerRdv(salon, instantSalon(demain, "15:00"), { nom: "Rokia Rappel", telephone: "+22997000012" });
+
+    await seConnecter(page, salon.proprietaire);
+    await page.goto(`/dashboard/${salon.salonId}/agenda`);
+    const encart = page.getByRole("region", { name: /À rappeler/ });
+    const ligne = encart.getByRole("listitem").filter({ hasText: "Rokia Rappel" });
+    await expect(ligne).toContainText("Demain · 15:00");
+
+    // 1er geste : le bouton ouvre WhatsApp avec le message complet (2e geste : « Envoyer » dans WhatsApp).
+    const [whatsapp] = await Promise.all([page.waitForEvent("popup"), ligne.getByRole("link", { name: "WhatsApp" }).click()]);
+    const url = new URL(whatsapp.url());
+    expect(url.pathname).toBe("/2290197000012");
+    const message = url.searchParams.get("text")!;
+    expect(message).toContain("Bonjour Rokia, petit rappel");
+    expect(message).toContain("rendez-vous demain à 15h00");
+    expect(message).toContain(salon.service.nom);
+    expect(message).toMatch(/Un empêchement \? http\S+\/r\/[a-z2-9]{12}$/);
+    await whatsapp.close();
+
+    // Le rendez-vous est marqué comme rappelé et sort de l'encart.
+    await expect(ligne).toHaveCount(0);
+    await page.goto(`/dashboard/${salon.salonId}/agenda?date=${demain}`);
+    await expect(page.getByRole("link").filter({ hasText: "Rokia Rappel" })).toContainText("Rappel envoyé");
+  });
+
+  test("confirmer une demande propose aussitôt de prévenir le client sur WhatsApp", async ({ page }) => {
+    await page.context().route("https://wa.me/**", (route) => route.fulfill({ body: "WhatsApp" }));
+    const { rdvId } = await creerRdv(salon, instantSalon(jourSalon(3), "11:00"), { nom: "Nafi Attente", telephone: "+22997000013" });
+    await admin.from("rendez_vous").update({ statut: "en_attente" }).eq("id", rdvId).throwOnError();
+
+    await seConnecter(page, salon.proprietaire);
+    await page.goto(`/dashboard/${salon.salonId}/agenda/${rdvId}`);
+    await expect(page.getByRole("link", { name: "Accuser réception sur WhatsApp" })).toBeVisible();
+    await page.getByRole("button", { name: "Confirmer", exact: true }).click();
+
+    const prevenir = page.getByRole("link", { name: "Prévenir le client sur WhatsApp" });
+    await expect(prevenir).toBeVisible();
+    const [whatsapp] = await Promise.all([page.waitForEvent("popup"), prevenir.click()]);
+    expect(new URL(whatsapp.url()).searchParams.get("text")).toContain("Bonjour Nafi, votre rendez-vous chez");
+    await whatsapp.close();
+    // Message parti : la carte disparaît, le journal le garde.
+    await expect(prevenir).toHaveCount(0);
+    await expect(page.getByText("Ouvert sur WhatsApp")).toBeVisible();
+  });
+
   test("le propriétaire ne peut pas ouvrir le salon d'un autre", async ({ page }) => {
     await seConnecter(page, salon.proprietaire);
     for (const section of ["services", "agenda", "equipe", "abonnement"]) {
