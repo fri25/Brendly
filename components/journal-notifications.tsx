@@ -30,7 +30,9 @@ export function JournalNotifications({ lignes, fuseau }: { lignes: LigneJournal[
             </span>
             <span className="flex items-center gap-2">
               <Badge>{tn.canaux[n.canal]}</Badge>
-              <Badge ton={n.statut === "echec" ? "marque" : "neutre"}>{tn.statuts[n.statut]}</Badge>
+              <Badge ton={n.statut === "echec" ? "marque" : "neutre"}>
+                {n.canal === "whatsapp_manuel" && n.statut === "envoye" ? tn.ouvertWhatsApp : tn.statuts[n.statut]}
+              </Badge>
               <span className="text-xs text-attenue">
                 {formatInTimeZone(n.created_at, fuseau, "d MMM HH:mm", { locale: fr })}
               </span>

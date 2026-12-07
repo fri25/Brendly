@@ -3,12 +3,16 @@ import Link from "next/link";
 import { addDays, format, isValid, parseISO, startOfWeek } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
+import { BoutonWhatsApp } from "@/components/bouton-whatsapp";
 import { Badge, Carte, EnTetePage, LienBouton } from "@/components/ui";
 import { estFerme, jourSemaine } from "@/lib/creneaux";
 import { normaliserHeure } from "@/lib/horaires";
 import { bornesJour } from "@/lib/reservation";
 import { estUuid, exigerAccesSalon } from "@/lib/salon";
 import { t } from "@/lib/textes";
+import { typeSelonStatut } from "@/lib/whatsapp";
+import { COLONNES_RDV_WHATSAPP, lienWhatsAppRdv, messagesFaits, type RdvWhatsApp } from "@/lib/whatsapp-rdv";
+import { noterWhatsApp } from "./actions";
 
 export const metadata: Metadata = { title: t.agenda.titre };
 
@@ -17,15 +21,11 @@ type Props = {
   searchParams: Promise<{ vue?: string; date?: string; coiffeur?: string }>;
 };
 
-type Rdv = {
-  id: string;
-  debut: string;
+type Rdv = RdvWhatsApp & {
   fin: string;
   statut: keyof typeof t.statuts;
   origine: "en_ligne" | "salon";
   coiffeur_id: string;
-  clients: { nom: string } | null;
-  services: { nom: string } | null;
 };
 type Indispo = { id: string; coiffeur_id: string; debut: string; fin: string; motif: string | null };
 type Horaire = { coiffeur_id: string; jour_semaine: number; heure_debut: string; heure_fin: string };
@@ -58,14 +58,19 @@ export default async function PageAgenda({ params, searchParams }: Props) {
 
   let requeteRdv = supabase
     .from("rendez_vous")
-    .select("id, debut, fin, statut, origine, coiffeur_id, clients(nom), services(nom)")
+    .select(`${COLONNES_RDV_WHATSAPP}, fin, origine, coiffeur_id`)
     .eq("salon_id", salon.id)
     .lt("debut", finPeriode)
     .gt("fin", debutPeriode)
     .order("debut");
   if (coiffeurFiltre) requeteRdv = requeteRdv.eq("coiffeur_id", coiffeurFiltre);
 
-  const [{ data: rdvs }, { data: indispos }, { data: horaires }, { data: fermetures }, demandes] = await Promise.all([
+  // Encart « À rappeler » (propriétaire) : rendez-vous confirmés d'ici la fin de demain.
+  const maintenant = new Date();
+  const demain = format(addDays(parseISO(aujourdhui), 1), "yyyy-MM-dd");
+  const finDemain = bornesJour(demain, fuseau).fin.toISOString();
+
+  const [{ data: rdvs }, { data: indispos }, { data: horaires }, { data: fermetures }, demandes, { data: prochains }, { data: lieu }] = await Promise.all([
     requeteRdv.returns<Rdv[]>(),
     idsCoiffeurs.length
       ? supabase
@@ -103,7 +108,33 @@ export default async function PageAgenda({ params, searchParams }: Props) {
           .gte("debut", new Date().toISOString())
           .order("debut")
           .limit(1),
+    estCoiffeur
+      ? Promise.resolve({ data: [] as Rdv[] })
+      : supabase
+          .from("rendez_vous")
+          .select(`${COLONNES_RDV_WHATSAPP}, fin, origine, coiffeur_id`)
+          .eq("salon_id", salon.id)
+          .eq("statut", "confirme")
+          .gt("debut", maintenant.toISOString())
+          .lt("debut", finDemain)
+          .order("debut")
+          .returns<Rdv[]>(),
+    supabase.from("salons").select("adresse, ville").eq("id", salon.id).single<{ adresse: string | null; ville: string | null }>(),
   ]);
+
+  // WhatsApp : boutons et badges réservés au propriétaire (seul à lire le journal).
+  const infosSalon = { ...salon, adresse: lieu?.adresse ?? null, ville: lieu?.ville ?? null };
+  const faits = estCoiffeur
+    ? new Map<string, Set<string>>()
+    : await messagesFaits(supabase, [...new Set([...(rdvs ?? []), ...(prochains ?? [])].map((r) => r.id))]);
+  const rappelFait = (r: Rdv) => faits.get(r.id)?.has("rappel") ?? false;
+  const whatsapp = (r: Rdv) => {
+    const type = typeSelonStatut(r.statut);
+    if (estCoiffeur || !type || new Date(r.fin) <= maintenant) return null;
+    const href = lienWhatsAppRdv(r, infosSalon, type, maintenant);
+    return href ? { href, noter: noterWhatsApp.bind(null, salon.id, r.id, type), libelle: t.agenda.whatsapp.icone(r.clients?.nom ?? "") } : null;
+  };
+  const aRappeler = (prochains ?? []).filter((r) => !rappelFait(r));
   const nbDemandes = demandes.count ?? 0;
   const premiereDemande = demandes.data?.[0]?.debut as string | undefined;
 
@@ -151,6 +182,32 @@ export default async function PageAgenda({ params, searchParams }: Props) {
           </span>
           <span aria-hidden>→</span>
         </Link>
+      )}
+
+      {aRappeler.length > 0 && (
+        <section aria-labelledby="a-rappeler" className="flex flex-col gap-2 rounded-2xl border border-[#1fa855]/40 bg-[#1fa855]/5 p-4">
+          <div className="flex flex-col">
+            <h2 id="a-rappeler" className="font-semibold">{t.agenda.whatsapp.aRappeler(aRappeler.length)}</h2>
+            <p className="text-sm text-attenue">{t.agenda.whatsapp.aRappelerAide}</p>
+          </div>
+          <ul className="flex flex-col divide-y divide-bordure">
+            {aRappeler.map((r) => {
+              const wa = whatsapp(r);
+              return (
+                <li key={r.id} className="flex items-center gap-3 py-2">
+                  <Link href={`${base}/${r.id}`} className="flex min-w-0 flex-1 flex-col hover:text-accent">
+                    <span className="truncate text-sm font-medium">{r.clients?.nom} · {r.services?.nom}</span>
+                    <span className="text-xs text-attenue">
+                      {jourLocal(r.debut) === aujourdhui ? t.agenda.whatsapp.aujourdhui : t.agenda.whatsapp.demain} · {heure(r.debut)}
+                      {!coiffeurFiltre && ` · ${nomCoiffeur.get(r.coiffeur_id) ?? ""}`}
+                    </span>
+                  </Link>
+                  {wa ? <BoutonWhatsApp href={wa.href} noter={wa.noter} libelle={t.agenda.whatsapp.bouton} /> : <span className="text-xs text-attenue">{t.agenda.whatsapp.sansNumero}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {/* Navigation : vue, période, coiffeur. Tout passe par l'URL (partageable, bouton retour). */}
@@ -235,12 +292,13 @@ export default async function PageAgenda({ params, searchParams }: Props) {
                   <p className="rounded-xl border border-dashed border-bordure px-4 py-3 text-sm text-attenue">{t.agenda.aucunRdv}</p>
                 ) : (
                   <ul className="flex flex-col gap-2">
-                    {elements.map((e) =>
-                      e.type === "rdv" ? (
-                        <li key={e.rdv.id}>
+                    {elements.map((e) => {
+                      const wa = e.type === "rdv" ? whatsapp(e.rdv) : null;
+                      return e.type === "rdv" ? (
+                        <li key={e.rdv.id} className="flex items-center gap-2">
                           <Link
                             href={`${base}/${e.rdv.id}`}
-                            className={`flex gap-3 rounded-xl border bg-surface px-4 py-3 hover:border-marque ${
+                            className={`flex min-w-0 flex-1 gap-3 rounded-xl border bg-surface px-4 py-3 hover:border-marque ${
                               e.rdv.statut === "annule" ? "border-bordure opacity-50" : "border-l-4 border-bordure border-l-marque"
                             }`}
                           >
@@ -257,9 +315,11 @@ export default async function PageAgenda({ params, searchParams }: Props) {
                               <span className="flex flex-wrap gap-1">
                                 <Badge ton={e.rdv.statut === "en_attente" ? "marque" : "neutre"}>{t.statuts[e.rdv.statut]}</Badge>
                                 {e.rdv.origine === "en_ligne" && <Badge>{t.agenda.enLigne}</Badge>}
+                                {rappelFait(e.rdv) && <Badge>✓ {t.agenda.whatsapp.rappelEnvoye}</Badge>}
                               </span>
                             </span>
                           </Link>
+                          {wa && <BoutonWhatsApp href={wa.href} noter={wa.noter} libelle={wa.libelle} variante="icone" />}
                         </li>
                       ) : (
                         // Blocage visuel des pauses et congés (F6.5).
@@ -274,8 +334,8 @@ export default async function PageAgenda({ params, searchParams }: Props) {
                             {e.indispo.motif && ` · ${e.indispo.motif}`}
                           </span>
                         </li>
-                      ),
-                    )}
+                      );
+                    })}
                   </ul>
                 )}
               </section>
@@ -300,18 +360,23 @@ export default async function PageAgenda({ params, searchParams }: Props) {
                   </Link>
                   {duJour.length > 0 && (
                     <ul className="flex flex-col divide-y divide-bordure text-sm">
-                      {duJour.map((r) => (
-                        <li key={r.id}>
-                          <Link href={`${base}/${r.id}`} className="flex gap-3 py-2 hover:text-accent">
-                            <span className="w-12 shrink-0 font-semibold">{heure(r.debut)}</span>
-                            <span className="min-w-0 truncate">
-                              {r.clients?.nom} · {r.services?.nom}
-                              {!coiffeurFiltre && <span className="text-attenue"> · {nomCoiffeur.get(r.coiffeur_id)}</span>}
-                            </span>
-                            {r.statut === "en_attente" && <Badge ton="marque">{t.statuts.en_attente}</Badge>}
-                          </Link>
-                        </li>
-                      ))}
+                      {duJour.map((r) => {
+                        const wa = whatsapp(r);
+                        return (
+                          <li key={r.id} className="flex items-center gap-2">
+                            <Link href={`${base}/${r.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-2 hover:text-accent">
+                              <span className="w-12 shrink-0 font-semibold">{heure(r.debut)}</span>
+                              <span className="min-w-0 truncate">
+                                {r.clients?.nom} · {r.services?.nom}
+                                {!coiffeurFiltre && <span className="text-attenue"> · {nomCoiffeur.get(r.coiffeur_id)}</span>}
+                              </span>
+                              {r.statut === "en_attente" && <Badge ton="marque">{t.statuts.en_attente}</Badge>}
+                              {rappelFait(r) && <Badge>✓ {t.agenda.whatsapp.rappelEnvoye}</Badge>}
+                            </Link>
+                            {wa && <BoutonWhatsApp href={wa.href} noter={wa.noter} libelle={wa.libelle} variante="icone" />}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                   {indisposDuJour.map((i) => (

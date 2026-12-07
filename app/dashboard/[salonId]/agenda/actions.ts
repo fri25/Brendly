@@ -9,6 +9,9 @@ import { notifierSansErreur, type Evenement } from "@/lib/notifications";
 import { estUuid, exigerAccesSalon, exigerSalon } from "@/lib/salon";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { t } from "@/lib/textes";
+import { normaliserTelephone } from "@/lib/telephone";
+import type { TypeWhatsApp } from "@/lib/whatsapp";
+import { COLONNES_RDV_WHATSAPP, TYPES_WHATSAPP, texteWhatsAppRdv, type RdvWhatsApp } from "@/lib/whatsapp-rdv";
 import { caseCochee, erreursParChamp, schemaDeplacementManuel, schemaRdvManuel, texte } from "@/lib/validation";
 
 type Statut = "en_attente" | "confirme" | "annule" | "termine" | "absent";
@@ -211,4 +214,50 @@ export async function deplacerRdvSalon(
 
   prevenirClient(rdvId, "deplacement");
   redirect(`/dashboard/${salon.id}/agenda?date=${formatInTimeZone(debut, salon.fuseau_horaire, "yyyy-MM-dd")}`);
+}
+
+/**
+ * Note dans le journal qu'un message WhatsApp a été ouvert par le salon
+ * (canal « whatsapp_manuel ») : badge « Rappel envoyé », encart « À rappeler ».
+ * Réservé au propriétaire (seul à lire le journal). Le texte est recomposé ici :
+ * rien de ce que le navigateur envoie n'est enregistré tel quel.
+ */
+export async function noterWhatsApp(salonId: string, rdvId: string, type: TypeWhatsApp): Promise<void> {
+  const { salon, supabase } = await exigerSalon(salonId);
+  if (!estUuid(rdvId) || !TYPES_WHATSAPP.includes(type)) return;
+
+  const [{ data: rdv }, { data: infos }] = await Promise.all([
+    supabase.from("rendez_vous").select(COLONNES_RDV_WHATSAPP).eq("id", rdvId).eq("salon_id", salon.id).maybeSingle<RdvWhatsApp>(),
+    supabase.from("salons").select("adresse, ville").eq("id", salon.id).single<{ adresse: string | null; ville: string | null }>(),
+  ]);
+  if (!rdv) return;
+
+  const maintenant = new Date().toISOString();
+  const ligne = {
+    salon_id: salon.id,
+    rendez_vous_id: rdv.id,
+    canal: "whatsapp_manuel",
+    type,
+    destinataire: "client",
+    telephone: normaliserTelephone(rdv.clients?.telephone ?? ""),
+    contenu: texteWhatsAppRdv(rdv, { ...salon, adresse: infos?.adresse ?? null, ville: infos?.ville ?? null }, type),
+    statut: "envoye",
+    envoye_le: maintenant,
+  };
+  // Journal sans policy d'écriture : client admin, après vérification de la propriété ci-dessus.
+  const admin = creerClientAdmin();
+  const { error } = await admin.from("notifications").insert(ligne);
+  if (error?.code === "23505") {
+    // Déjà ouvert une fois (index unique par rendez-vous, type et canal) : on note la dernière ouverture.
+    await admin
+      .from("notifications")
+      .update({ contenu: ligne.contenu, envoye_le: maintenant, created_at: maintenant })
+      .eq("rendez_vous_id", rdv.id)
+      .eq("salon_id", salon.id)
+      .eq("canal", "whatsapp_manuel")
+      .eq("type", type);
+  } else if (error) {
+    console.error("Journal WhatsApp :", error);
+  }
+  refresh();
 }

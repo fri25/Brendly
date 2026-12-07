@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { autoriserCron, envoyerDemandesAvis, envoyerRappels, executerTachesPlanifiees } from "@/lib/cron";
 import { deposerAvis } from "@/lib/avis";
 import { notifierRdv, relancerEchecs } from "@/lib/notifications";
+import { messagesFaits } from "@/lib/whatsapp-rdv";
 import type { Email, FournisseurEmail } from "@/lib/email";
 import type { FournisseurSms } from "@/lib/sms";
 import { admin, anonyme, creerProprietaire, nettoyer, type Proprietaire } from "./aide-supabase";
@@ -344,5 +345,36 @@ describe("journal des notifications", () => {
     expect((await B.db.from("notifications").select("id").eq("salon_id", A.salonId)).data).toEqual([]);
     expect((await anonyme.from("notifications").select("id")).data).toEqual([]);
     expect((await A.db.from("notifications").insert({ salon_id: A.salonId, canal: "sms", type: "rappel" })).error).not.toBeNull();
+  });
+});
+
+describe("rappels WhatsApp manuels (journal)", () => {
+  it("canal whatsapp_manuel accepté, une ligne par type, lisible par le seul propriétaire", async () => {
+    const r = await rdv(500);
+    const ligne = {
+      salon_id: A.salonId,
+      rendez_vous_id: r.id,
+      canal: "whatsapp_manuel",
+      type: "rappel",
+      destinataire: "client",
+      contenu: "Bonjour Fatou, petit rappel ⏰",
+      statut: "envoye",
+      envoye_le: MAINTENANT.toISOString(),
+    };
+    await admin.from("notifications").insert(ligne).throwOnError();
+    // Deuxième ouverture : refusée par l'index unique (l'action met alors la ligne à jour).
+    expect((await admin.from("notifications").insert(ligne)).error?.code).toBe("23505");
+
+    expect((await messagesFaits(A.db, [r.id])).get(r.id)?.has("rappel")).toBe(true);
+    expect((await messagesFaits(B.db, [r.id])).size).toBe(0);
+  });
+
+  it("un SMS non envoyé (mode journal) ne compte pas comme rappel fait", async () => {
+    const r = await rdv(503);
+    await admin
+      .from("notifications")
+      .insert({ salon_id: A.salonId, rendez_vous_id: r.id, canal: "sms", type: "rappel", destinataire: "client", statut: "ignore" })
+      .throwOnError();
+    expect((await messagesFaits(A.db, [r.id])).has(r.id)).toBe(false);
   });
 });

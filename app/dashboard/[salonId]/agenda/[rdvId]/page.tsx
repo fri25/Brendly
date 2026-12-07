@@ -8,9 +8,11 @@ import { BoutonSupprimer } from "@/components/bouton-supprimer";
 import { JournalNotifications, type LigneJournal } from "@/components/journal-notifications";
 import { Badge, Carte, LienRetour } from "@/components/ui";
 import { estUuid, exigerAccesSalon } from "@/lib/salon";
-import { formaterTelephone, lienWhatsApp } from "@/lib/telephone";
+import { formaterTelephone } from "@/lib/telephone";
+import { lienWhatsAppRdv } from "@/lib/whatsapp-rdv";
+import { BoutonWhatsApp } from "@/components/bouton-whatsapp";
 import { t } from "@/lib/textes";
-import { changerStatut, deplacerRdvSalon } from "../actions";
+import { changerStatut, deplacerRdvSalon, noterWhatsApp } from "../actions";
 import { BoutonAction } from "@/components/bouton-action";
 import { FormulaireDeplacement } from "../formulaires";
 
@@ -24,6 +26,7 @@ type Rdv = {
   origine: "en_ligne" | "salon";
   coiffeur_id: string;
   token_public: string;
+  code_court: string;
   clients: { nom: string; telephone: string; email: string | null } | null;
   services: { nom: string } | null;
   coiffeurs: { nom: string } | null;
@@ -37,13 +40,13 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
 
   let requeteRdv = supabase
     .from("rendez_vous")
-    .select("id, debut, fin, statut, origine, coiffeur_id, token_public, clients(nom, telephone, email), services(nom), coiffeurs(nom)")
+    .select("id, debut, fin, statut, origine, coiffeur_id, token_public, code_court, clients(nom, telephone, email), services(nom), coiffeurs(nom)")
     .eq("id", rdvId)
     .eq("salon_id", salon.id);
   // Un coiffeur n'ouvre que ses rendez-vous (filtre explicite, en plus de la RLS).
   if (estCoiffeur) requeteRdv = requeteRdv.eq("coiffeur_id", coiffeurId);
 
-  const [{ data: rdv }, { data: coiffeurs }, { data: journal }] = await Promise.all([
+  const [{ data: rdv }, { data: coiffeurs }, { data: journal }, { data: lieu }] = await Promise.all([
     requeteRdv.maybeSingle<Rdv>(),
     estCoiffeur
       ? Promise.resolve({ data: [] })
@@ -58,6 +61,7 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
           .eq("rendez_vous_id", rdvId)
           .order("created_at", { ascending: false })
           .returns<LigneJournal[]>(),
+    supabase.from("salons").select("adresse, ville").eq("id", salon.id).single<{ adresse: string | null; ville: string | null }>(),
   ]);
   if (!rdv) notFound();
 
@@ -69,6 +73,19 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
   const statut = (cible: "confirme" | "termine" | "absent" | "annule") => changerStatut.bind(null, salon.id, rdv.id, cible);
   const lienClient = `${urlSite()}/${salon.slug}/rdv/${rdv.token_public}`;
   const ta = t.agenda;
+  const tw = ta.whatsapp;
+
+  // WhatsApp (propriétaire seulement) : message selon le statut, et trace de ce qui est déjà parti.
+  const infosSalon = { ...salon, adresse: lieu?.adresse ?? null, ville: lieu?.ville ?? null };
+  const dejaEnvoye = (type: string) => (journal ?? []).some((n) => n.type === type && n.statut === "envoye");
+  const aVenir = new Date(rdv.fin) > new Date();
+  const whatsapp = (type: "demande" | "confirmation" | "rappel") => {
+    const href = !estCoiffeur && aVenir ? lienWhatsAppRdv(rdv, infosSalon, type) : null;
+    return href ? { href, noter: noterWhatsApp.bind(null, salon.id, rdv.id, type) } : null;
+  };
+  const waStatut = rdv.statut === "en_attente" ? whatsapp("demande") : rdv.statut === "confirme" ? whatsapp("rappel") : null;
+  // Juste après la confirmation : proposer d'emblée le message au client, tant qu'il n'est pas parti.
+  const waConfirmation = rdv.statut === "confirme" && !dejaEnvoye("confirmation") ? whatsapp("confirmation") : null;
 
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
@@ -80,6 +97,7 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
           <span className="flex gap-1">
             <Badge ton="marque">{t.statuts[rdv.statut]}</Badge>
             {rdv.origine === "en_ligne" && <Badge>{ta.enLigne}</Badge>}
+            {!estCoiffeur && dejaEnvoye("rappel") && <Badge>✓ {tw.rappelEnvoye}</Badge>}
           </span>
         </div>
         <p className="capitalize">{formatInTimeZone(rdv.debut, fuseau, "EEEE d MMMM yyyy", { locale: fr })}</p>
@@ -104,20 +122,22 @@ export default async function PageRdv({ params }: { params: Promise<{ salonId: s
             <p className="text-sm font-medium">{ta.lienClient}</p>
             <div className="flex flex-wrap gap-2">
               <BoutonCopier texte={lienClient} libelle={t.acces.copier} libelleCopie={t.acces.copie} className="flex-1" />
-              {rdv.clients?.telephone && (
-                <a
-                  href={lienWhatsApp(rdv.clients.telephone, ta.messageLienClient(rdv.clients.nom ?? "", lienClient))}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-10 flex-1 items-center justify-center rounded-xl border border-bordure bg-surface px-3 text-sm font-semibold hover:border-marque"
-                >
-                  {ta.envoyerWhatsApp}
-                </a>
+              {waStatut && (
+                <BoutonWhatsApp href={waStatut.href} noter={waStatut.noter} libelle={tw[rdv.statut === "en_attente" ? "demande" : "rappel"]} className="flex-1" />
               )}
             </div>
+            {rdv.clients?.telephone && !waStatut && aVenir && <p className="text-xs text-attenue">{tw.sansNumero}</p>}
           </div>
         )}
       </Carte>
+
+      {waConfirmation && (
+        <Carte className="flex flex-col gap-3 border-[#1fa855]/50">
+          <h2 className="text-lg font-bold">{tw.prevenirTitre}</h2>
+          <p className="text-sm text-attenue">{tw.prevenirTexte}</p>
+          <BoutonWhatsApp href={waConfirmation.href} noter={waConfirmation.noter} libelle={tw.confirmation} variante="plein" />
+        </Carte>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         {rdv.statut === "en_attente" && !estCoiffeur && <BoutonAction action={statut("confirme")} libelle={ta.confirmer} variante="plein" />}
