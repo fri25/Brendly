@@ -13,7 +13,7 @@ import {
 } from "@/lib/abonnement-serveur";
 import { exigerSuperAdmin } from "@/lib/admin";
 import { reussite, type EtatAction } from "@/lib/etat-action";
-import { invaliderTarifs, invaliderVitrine } from "@/lib/invalidation";
+import { invaliderSitemap, invaliderTarifs, invaliderVitrine } from "@/lib/invalidation";
 import { estUuid } from "@/lib/salon";
 import { creerClientAdmin } from "@/lib/supabase/admin";
 import { creerClientServeur } from "@/lib/supabase/server";
@@ -42,6 +42,8 @@ function conclure(r: ResultatAdmin): EtatAction {
     return { message };
   }
   invaliderVitrine(r.salonId);
+  // Suspension ou réactivation : le salon sort du sitemap ou y revient.
+  invaliderSitemap();
   refresh();
   return reussite(t.admin.action);
 }

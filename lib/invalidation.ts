@@ -10,9 +10,15 @@ export function invaliderVitrine(salonId: string) {
   updateTag(`salon:${salonId}`);
 }
 
-/** Pour un slug qui vient d'apparaître (création de salon). */
+/** Pour un slug qui vient d'apparaître (création de salon) : sa page et le sitemap. */
 export function invaliderSlug(slug: string) {
   updateTag(`vitrine:${slug}`);
+  updateTag("sitemap");
+}
+
+/** Liste des salons du sitemap (salon créé, suspendu ou réactivé). */
+export function invaliderSitemap() {
+  updateTag("sitemap");
 }
 
 /** Prix et durée d'essai affichés sur la page d'accueil (app/page.tsx). */
