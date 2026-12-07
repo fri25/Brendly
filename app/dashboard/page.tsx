@@ -125,15 +125,23 @@ async function ListeSalons() {
       {salons.map((s) => {
         const abo = s.abonnements;
         return (
-          <li key={s.id}>
-            <Link href={`/dashboard/${s.id}/services`} className="block rounded-2xl hover:ring-2 hover:ring-marque/40">
+          <li key={s.id} className="relative rounded-2xl hover:ring-2 hover:ring-marque/40 focus-within:ring-2 focus-within:ring-marque/40">
+            {/* Toute la carte mène au salon (lien étendu) ; le badge d'abonnement, au-dessus, mène à l'abonnement. */}
             <Carte className="flex flex-col gap-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="text-lg font-semibold">{s.nom}</h2>
+                <h2 className="text-lg font-semibold">
+                  <Link href={`/dashboard/${s.id}/services`} className="outline-none after:absolute after:inset-0 after:rounded-2xl">
+                    {s.nom}
+                  </Link>
+                </h2>
                 {abo && (
-                  <span className="rounded-full bg-marque/10 px-3 py-1 text-xs font-semibold text-accent">
-                    {t.abonnement[abo.statut]}
-                  </span>
+                  <Link
+                    href={`/dashboard/${s.id}/abonnement`}
+                    title={t.abonnement.voir}
+                    className="relative z-10 rounded-full bg-marque/10 px-3 py-1 text-xs font-semibold text-accent hover:bg-marque/20 hover:underline"
+                  >
+                    {t.abonnement[abo.statut]} →
+                  </Link>
                 )}
               </div>
               {s.ville && <p className="text-sm text-attenue">{s.ville}</p>}
@@ -148,7 +156,6 @@ async function ListeSalons() {
                 </p>
               )}
             </Carte>
-            </Link>
           </li>
         );
       })}

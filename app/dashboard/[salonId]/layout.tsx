@@ -4,7 +4,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { fr } from "date-fns/locale";
 import { NavigationSalon } from "@/components/onglets-salon";
 import { Squelette } from "@/components/ui";
-import { dateSuspension, joursRestants, type EtatAbonnement } from "@/lib/abonnement";
+import { dateSuspension, echeance, joursRestants, type EtatAbonnement } from "@/lib/abonnement";
 import { lireParametres } from "@/lib/abonnement-serveur";
 import { blocageReservation, type Blocage } from "@/lib/preparation";
 import { exigerAccesSalon, exigerSalon } from "@/lib/salon";
@@ -12,8 +12,8 @@ import { t } from "@/lib/textes";
 
 type Props = { children: React.ReactNode; params: Promise<{ salonId: string }> };
 
-/** L'essai qui se termine est signalé dans tout le dashboard à partir de J-7. */
-const ALERTE_ESSAI_JOURS = 7;
+/** L'essai ou le mois payé qui se termine est signalé dans tout le dashboard à partir de J-7. */
+const ALERTE_ECHEANCE_JOURS = 7;
 
 /**
  * Mobile : identité du salon, sections en rangée défilable, puis la page.
@@ -135,6 +135,7 @@ async function BandeauAbonnement({ salonId, fuseau, abonnement }: { salonId: str
   const ta = t.abonnement;
   let texte: string | null = null;
   let grave = false;
+  let lien: string = ta.voir;
 
   if (abonnement.statut === "suspendu") {
     texte = ta.bandeauSuspendu;
@@ -144,9 +145,14 @@ async function BandeauAbonnement({ salonId, fuseau, abonnement }: { salonId: str
     const d = dateSuspension(abonnement, grace_jours);
     texte = ta.bandeauRetard(d ? formatInTimeZone(d, fuseau, "d MMMM", { locale: fr }) : "—");
     grave = true;
-  } else if (abonnement.statut === "essai") {
-    const n = joursRestants(abonnement, new Date());
-    if (n <= ALERTE_ESSAI_JOURS) texte = ta.bandeauEssai(n);
+  } else if (abonnement.statut === "essai" || abonnement.statut === "actif") {
+    // Essai ou mois payé qui se termine dans 7 jours ou moins : on montre comment payer.
+    const e = echeance(abonnement);
+    if (e && joursRestants(abonnement, new Date()) <= ALERTE_ECHEANCE_JOURS) {
+      const date = formatInTimeZone(e, fuseau, "d MMMM", { locale: fr });
+      texte = abonnement.statut === "essai" ? ta.bandeauFinEssai(date) : ta.bandeauFinAbonnement(date);
+      lien = ta.voirCommentPayer;
+    }
   }
   if (!texte) return null;
 
@@ -159,7 +165,7 @@ async function BandeauAbonnement({ salonId, fuseau, abonnement }: { salonId: str
       }`}
     >
       <span className="font-medium">{texte}</span>
-      <span className="font-semibold underline-offset-4 hover:underline">{ta.voir} →</span>
+      <span className="font-semibold underline-offset-4 hover:underline">{lien} →</span>
     </Link>
   );
 }

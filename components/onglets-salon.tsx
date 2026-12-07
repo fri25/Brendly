@@ -7,7 +7,8 @@ import { IconeChevron } from "@/components/icones";
 import { t } from "@/lib/textes";
 
 type Onglet = { segment: string; libelle: string };
-type Groupe = { titre: string; onglets: readonly Onglet[] };
+/** `deplie` : ouvert d'office (le groupe Compte, court, porte l'abonnement à régler). */
+type Groupe = { titre: string; onglets: readonly Onglet[]; deplie?: boolean };
 
 /** Du plus fréquent (le quotidien du salon) au plus rare (le compte). */
 const GROUPES: readonly Groupe[] = [
@@ -32,9 +33,10 @@ const GROUPES: readonly Groupe[] = [
   },
   {
     titre: t.nav.groupeCompte,
+    deplie: true,
     onglets: [
-      { segment: "notifications", libelle: t.nav.notifications },
       { segment: "abonnement", libelle: t.nav.abonnement },
+      { segment: "notifications", libelle: t.nav.notifications },
     ],
   },
 ];
@@ -168,10 +170,10 @@ export function NavigationSalon({ salonId, nom, slug, role }: { salonId: string;
   );
 }
 
-/** Un groupe de sections, ouvert d'office s'il contient la page en cours. */
+/** Un groupe de sections, ouvert d'office s'il contient la page en cours (ou s'il est marqué `deplie`). */
 function GroupeDepliable({ salonId, groupe, chemin }: { salonId: string; groupe: Groupe; chemin: string }) {
   const contientActif = groupe.onglets.some((o) => actifPour(chemin, `/dashboard/${salonId}/${o.segment}`));
-  const [deplie, setDeplie] = useState(contientActif);
+  const [deplie, setDeplie] = useState(contientActif || groupe.deplie === true);
   const id = useId();
 
   // Arrivée sur une page de ce groupe (lien interne, retour arrière) : on l'ouvre.
