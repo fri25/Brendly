@@ -67,46 +67,87 @@ function quand(c: ContexteMessage): string {
   return formatInTimeZone(c.debut, c.fuseau, "EEE dd/MM 'à' HH:mm", { locale: fr });
 }
 
+const ELLIPSE = "…";
+
+/** Coupe avant la première parenthèse ouverte et jamais refermée : « Tresses (longues » → « Tresses ». */
+function sansParentheseOuverte(s: string): string {
+  const ouvertes: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "(") ouvertes.push(i);
+    else if (s[i] === ")") ouvertes.pop();
+  }
+  return ouvertes.length ? s.slice(0, ouvertes[0]) : s;
+}
+
+/** Retire espaces et ponctuation laissés en bout de coupe (« - », « , », « . »…), sauf une parenthèse fermante. */
+function sansPonctuationFinale(s: string): string {
+  return s.replace(/[^\p{L}\p{N})]+$/u, "");
+}
+
 /**
- * Tronque un nom trop long pour garder des SMS courts. Coupe de préférence
- * entre deux mots, sans marque (« Tresses africaines (longues) » → « Tresses
- * africaines ») ; un mot coupé au milieu reçoit un point d'abréviation.
- * La ponctuation laissée en bout de coupe (« ( », « - », « , »…) est retirée.
+ * Raccourcit un nom (salon, service…) à `max` caractères, points de suspension compris.
+ * Coupe au dernier mot entier puis ajoute « … » ; ne laisse jamais de parenthèse
+ * ouverte ni de ponctuation orpheline :
+ *   « Tresses africaines (test) » (20) → « Tresses africaines… »
+ *   « Tresses (longues avec mèches) » (20) → « Tresses… »
+ * En SMS, « … » devient « ... » (versGsm7) : les longueurs des gabarits en tiennent compte.
  */
 export function court(texte: string | undefined, max = 30): string {
   if (!texte) return "";
-  const t = texte.trim();
+  const t = texte.trim().replace(/\s+/g, " ");
   if (t.length <= max) return t;
-  const nettoyer = (s: string) => s.replace(/[^\p{L}\p{N}]+$/u, "");
-  const espace = t.lastIndexOf(" ", max);
-  if (espace >= max / 2) {
-    const mots = nettoyer(t.slice(0, espace));
-    if (mots) return mots;
-  }
-  const coupe = nettoyer(t.slice(0, max - 1));
-  return coupe ? `${coupe}.` : t.slice(0, max);
+
+  let coupe = t.slice(0, max - ELLIPSE.length);
+  const espace = coupe.lastIndexOf(" ");
+  // Mot coupé au milieu : on revient au dernier mot entier (sauf mot unique très long).
+  if (t[coupe.length] !== " " && espace >= max / 2) coupe = coupe.slice(0, espace);
+  coupe = sansPonctuationFinale(sansParentheseOuverte(coupe));
+  if (!coupe) coupe = sansPonctuationFinale(t.slice(0, max - ELLIPSE.length)).replace(/[()]/g, "");
+  return `${coupe}${ELLIPSE}`;
 }
 
-// Noms coupés (24 / 20) et lien court : chaque message tient en UN SMS (tests/messages.test.ts).
+// Chaque message client tient en UN SMS (tests/messages.test.ts) : le nom du salon est
+// limité à 24 caractères et le service prend toute la place restante (tenir()).
+// Le service est précédé d'un tiret plutôt que mis entre parenthèses : un nom qui
+// contient lui-même des parenthèses reste lisible.
+// « demande reçue » garde son accent en email ; en SMS, versGsm7 l'écrit « recue »
+// (le ç n'existe pas en GSM-7 et ferait passer le message en UCS-2, 2 à 3 fois plus cher).
+const LIMITE_SMS = 160;
+const SALON = 24;
+
+/** Ajoute le point final, sauf après « … » (pas de « …. »). */
+function point(texte: string): string {
+  return texte.endsWith(ELLIPSE) ? texte : `${texte}.`;
+}
+
+/** Plus long nom de service (40 caractères au plus) qui garde le message dans un seul SMS. */
+function tenir(construire: (service: string) => string, service: string): string {
+  for (let n = 40; n > 8; n--) {
+    const texte = construire(court(service, n));
+    if ([...versGsm7(texte)].length <= LIMITE_SMS) return texte;
+  }
+  return construire(court(service, 8));
+}
+
 export const MESSAGES = {
   demande: (c: ContexteMessage) =>
-    `${court(c.salon, 24)} : demande envoyée, RDV le ${quand(c)} (${court(c.service, 20)}). Le salon va confirmer. Suivi : ${c.lien}`,
+    tenir((v) => `${court(c.salon, SALON)} : demande reçue, RDV le ${quand(c)} – ${point(v)} Le salon va confirmer. Suivi : ${c.lien}`, c.service),
   confirmation: (c: ContexteMessage) =>
-    `${court(c.salon, 24)} : RDV confirmé le ${quand(c)} (${court(c.service, 20)}). Annuler ou déplacer : ${c.lien}`,
+    tenir((v) => `${court(c.salon, SALON)} : RDV confirmé le ${quand(c)} – ${point(v)} Annuler ou déplacer : ${c.lien}`, c.service),
   rappel: (c: ContexteMessage) =>
-    `Rappel : RDV le ${quand(c)} chez ${court(c.salon, 24)} (${court(c.service, 20)}). Annuler ou déplacer : ${c.lien}`,
+    tenir((v) => `Rappel : RDV le ${quand(c)} chez ${court(c.salon, SALON)} – ${point(v)} Annuler ou déplacer : ${c.lien}`, c.service),
   annulation_client: (c: ContexteMessage) =>
-    `${court(c.salon, 24)} : votre RDV du ${quand(c)} est annulé. Pour reprendre RDV, contactez le salon.`,
+    `${court(c.salon, SALON)} : votre RDV du ${quand(c)} est annulé. Pour reprendre RDV, contactez le salon.`,
   deplacement_client: (c: ContexteMessage) =>
-    `${court(c.salon, 24)} : votre RDV est déplacé au ${quand(c)} (${court(c.service, 20)}). Détails : ${c.lien}`,
+    tenir((v) => `${court(c.salon, SALON)} : votre RDV est déplacé au ${quand(c)} – ${point(v)} Détails : ${c.lien}`, c.service),
   avis: (c: ContexteMessage) =>
-    `Merci pour votre visite chez ${court(c.salon, 24)} ! Donnez votre avis en 1 minute : ${c.lien}`,
+    `Merci pour votre visite chez ${court(c.salon, SALON)} ! Donnez votre avis en 1 minute : ${c.lien}`,
   nouvelle_reservation_salon: (c: ContexteMessage) =>
-    `Brendly : nouveau RDV ${court(c.client, 25)} le ${quand(c)}, ${court(c.service)}${c.coiffeur ? ` avec ${court(c.coiffeur, 20)}` : ""}.`,
+    point(`Brendly : nouveau RDV ${court(c.client, 25)} le ${quand(c)}, ${court(c.service)}${c.coiffeur ? ` avec ${court(c.coiffeur, 20)}` : ""}`),
   annulation_salon: (c: ContexteMessage) =>
-    `Brendly : RDV annulé par le client : ${court(c.client, 25)} le ${quand(c)}, ${court(c.service)}.`,
+    point(`Brendly : RDV annulé par le client : ${court(c.client, 25)} le ${quand(c)}, ${court(c.service)}`),
   deplacement_salon: (c: ContexteMessage) =>
-    `Brendly : RDV déplacé par le client : ${court(c.client, 25)}, désormais le ${quand(c)}, ${court(c.service)}.`,
+    point(`Brendly : RDV déplacé par le client : ${court(c.client, 25)}, désormais le ${quand(c)}, ${court(c.service)}`),
 } as const;
 
 export type CleMessage = keyof typeof MESSAGES;

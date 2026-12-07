@@ -18,13 +18,28 @@ describe("versGsm7", () => {
 describe("court", () => {
   it("laisse un nom court intact", () => {
     expect(court("Coupe", 20)).toBe("Coupe");
+    expect(court("Tresses africaines (test)", 25)).toBe("Tresses africaines (test)");
   });
-  it("coupe entre deux mots sans ponctuation orpheline", () => {
-    expect(court("Tresses africaines (longues)", 20)).toBe("Tresses africaines");
-    expect(court("Coupe - brushing et soin profond", 10)).toBe("Coupe");
+  it("coupe au dernier mot entier, avec « … »", () => {
+    expect(court("Tresses africaines (test)", 20)).toBe("Tresses africaines…");
+    expect(court("Coupe - brushing et soin profond", 10)).toBe("Coupe…");
+    expect(court("Coupe (enfant) et brushing complet", 20)).toBe("Coupe (enfant) et…");
   });
-  it("abrège un mot coupé au milieu", () => {
-    expect(court("Knotlessboxbraidslongues", 10)).toBe("Knotlessb.");
+  it("jamais de parenthèse ouverte ni de ponctuation orpheline", () => {
+    expect(court("Tresses (longues avec mèches)", 20)).toBe("Tresses…");
+    expect(court("Tresses africaines .", 19)).toBe("Tresses africaines…");
+    const noms = ["Tresses africaines (test)", "Nattes (collées, enfant) + perles", "Coupe homme (dégradé) - barbe", "Soin (kératine)"];
+    for (const nom of noms) {
+      for (let max = 6; max <= 35; max++) {
+        const r = court(nom, max);
+        expect(r.length, r).toBeLessThanOrEqual(max);
+        expect((r.match(/\(/g) ?? []).length, r).toBe((r.match(/\)/g) ?? []).length);
+        expect(r, r).not.toMatch(/[\s.,(\-–]…$|\s\.$/);
+      }
+    }
+  });
+  it("mot unique trop long : coupé au milieu", () => {
+    expect(court("Knotlessboxbraidslongues", 10)).toBe("Knotlessb…");
   });
 });
 
@@ -57,10 +72,27 @@ describe("modèles de messages", () => {
     });
   }
 
-  it("le SMS de demande garde ses accents et un nom de service propre", () => {
-    const texte = composerMessage("demande", { ...contexte, service: "Tresses africaines (longues)" });
-    expect(texte).toContain("demande envoyée");
-    expect(texte).toContain("(Tresses africaines)");
+  it("nom de service avec parenthèses : complet, après un tiret, sans parenthèses imbriquées", () => {
+    const court = { ...contexte, salon: "Awa Beauté", service: "Tresses africaines (test)" };
+    // Email : accents conservés.
+    expect(MESSAGES.demande(court)).toContain("Awa Beauté : demande reçue, RDV le lun. 14/01 à 09:00 – Tresses africaines (test). Le salon va confirmer.");
+    // SMS : GSM-7 (ç → c, – → -), un seul SMS.
+    const sms = composerMessage("demande", court);
+    expect(sms).toContain("demande recue, RDV le lun. 14/01 à 09:00 - Tresses africaines (test). Le salon");
+    expect(nombreSegments(sms)).toBe(1);
+  });
+
+  it("nom de service trop long : coupé au mot avec « … », sans « …. »", () => {
+    const texte = MESSAGES.confirmation({ ...contexte, service: "Tresses knotless longues avec mèches et perles dorées (forfait)" });
+    expect(texte).toMatch(/– Tresses knotless[^()]*… Annuler ou déplacer/);
+    expect(texte).not.toContain("….");
+  });
+
+  it("domaine réel plus long (brendly.vercel.app) : toujours un seul SMS", () => {
+    const vercel = { ...contexte, lien: "https://brendly.vercel.app/r/k7mq2xpa9c4z" };
+    for (const cle of Object.keys(MESSAGES) as CleMessage[]) {
+      expect(nombreSegments(composerMessage(cle, vercel)), cle).toBe(1);
+    }
   });
 
   it("affiche l'heure locale du salon", () => {
