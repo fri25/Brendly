@@ -117,8 +117,8 @@ test.describe("réservation en ligne", () => {
     // Rendez-vous déjà confirmé, visite ultérieure du lien : la fiche, sans bandeau « confirmé » répété.
     await expect(page.getByRole("heading", { name: salon.service.nom })).toBeVisible();
     await expect(page.getByText("Votre rendez-vous est confirmé.")).toHaveCount(0);
-    page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Annuler le rendez-vous" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Annuler le rendez-vous" }).click();
 
     await expect(page.getByText("Ce rendez-vous est annulé.")).toBeVisible();
     const { data } = await admin.from("rendez_vous").select("statut").eq("id", rdvId).single();

@@ -33,11 +33,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const reservable = vitrine.horaires.length > 0 && vitrine.services.some((s) => vitrine.coiffeursParService[s.id]?.length);
   const nomLieu = `${salon.nom}${salon.ville ? `, ${salon.ville}` : ""}`;
   const description = salon.description ?? (reservable ? tv.metaReservable(nomLieu) : tv.metaVitrine(nomLieu));
-  const image = urlPhoto(salon.couverture_url);
+  // Sans photo de couverture, l'image Brendly (app/opengraph-image.tsx) : un openGraph
+  // défini ici remplace celui du parent, l'image par défaut ne serait pas reprise seule.
+  const image = urlPhoto(salon.couverture_url) ?? { url: "/opengraph-image", width: 1200, height: 630, alt: t.app.nom };
   return {
     title: salon.nom,
     description,
-    openGraph: { title: salon.nom, description, ...(image ? { images: [image] } : {}) },
+    openGraph: { title: salon.nom, description, images: [image] },
+    twitter: { card: "summary_large_image", title: salon.nom, description, images: [image] },
   };
 }
 

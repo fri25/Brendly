@@ -87,8 +87,8 @@ test("invitation, acceptation, accès limité puis retrait", async ({ page, brow
   await page.reload();
   await expect(page.getByText("Relié au compte")).toBeVisible();
   await expect(page.getByText(emailCoiffeur)).toBeVisible();
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Retirer l'accès" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Retirer l'accès" }).click();
   await expect(page.getByRole("button", { name: "Créer un lien d'invitation" })).toBeVisible();
 
   await attendreIntrouvable(coiffeur, `/dashboard/${salon.salonId}/agenda`);

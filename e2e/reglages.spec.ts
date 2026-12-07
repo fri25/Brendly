@@ -35,8 +35,8 @@ test("le propriétaire efface les données d'un client", async ({ page }) => {
   await page.getByRole("button", { name: "Chercher" }).click();
   await expect(page).toHaveURL(/q=/);
   await page.getByRole("link", { name: /Awa Test/ }).click();
-  page.on("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Supprimer les données de ce client" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Supprimer les données de ce client" }).click();
   await expect(page.getByText("Aucun client trouvé.")).toBeVisible();
 
   await page.goto(`/dashboard/${salon.salonId}/agenda/${rdvId}`);

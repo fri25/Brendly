@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MESSAGES, composerMessage, estGsm7, messageEcheance, nombreSegments, versGsm7, type CleMessage } from "@/lib/messages";
+import { MESSAGES, composerMessage, court, estGsm7, messageEcheance, nombreSegments, versGsm7, type CleMessage } from "@/lib/messages";
 
 describe("versGsm7", () => {
   it("conserve é, è, à, ù et remplace les caractères hors GSM-7", () => {
@@ -12,6 +12,19 @@ describe("versGsm7", () => {
 
   it("le résultat est toujours en GSM-7", () => {
     expect(estGsm7(versGsm7("Ŝalon Ĉoiffure 日本 💇‍♀️ Æsthétique"))).toBe(true);
+  });
+});
+
+describe("court", () => {
+  it("laisse un nom court intact", () => {
+    expect(court("Coupe", 20)).toBe("Coupe");
+  });
+  it("coupe entre deux mots sans ponctuation orpheline", () => {
+    expect(court("Tresses africaines (longues)", 20)).toBe("Tresses africaines");
+    expect(court("Coupe - brushing et soin profond", 10)).toBe("Coupe");
+  });
+  it("abrège un mot coupé au milieu", () => {
+    expect(court("Knotlessboxbraidslongues", 10)).toBe("Knotlessb.");
   });
 });
 
@@ -43,6 +56,12 @@ describe("modèles de messages", () => {
       expect(nombreSegments(texte), `${texte.length} caractères : ${texte}`).toBe(1);
     });
   }
+
+  it("le SMS de demande garde ses accents et un nom de service propre", () => {
+    const texte = composerMessage("demande", { ...contexte, service: "Tresses africaines (longues)" });
+    expect(texte).toContain("demande envoyée");
+    expect(texte).toContain("(Tresses africaines)");
+  });
 
   it("affiche l'heure locale du salon", () => {
     expect(composerMessage("confirmation", contexte)).toContain("lun. 14/01 à 09:00");

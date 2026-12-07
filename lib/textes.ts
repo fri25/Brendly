@@ -11,7 +11,7 @@ export const t = {
     surtitre: "Pour les salons de coiffure et de beauté",
     titre: "Vos clients réservent en ligne. Vous coiffez.",
     description:
-      "Une page pro pour votre salon, un agenda pour toute l'équipe et des rappels automatiques : moins d'appels, moins de rendez-vous oubliés.",
+      "Une page pro pour votre salon, un agenda pour toute l'équipe et des rappels par email (SMS bientôt) : moins d'appels, moins de rendez-vous oubliés.",
     ctaInscription: "Créer mon salon gratuitement",
     ctaConnexion: "Se connecter",
     voirTarif: "Voir le tarif",
@@ -36,7 +36,7 @@ export const t = {
       },
       {
         titre: "Moins d'absences",
-        texte: "Chaque client reçoit une confirmation puis un rappel avant son rendez-vous, avec un lien pour annuler ou déplacer.",
+        texte: "Le client qui laisse son email reçoit une confirmation puis un rappel avant son rendez-vous, avec un lien pour annuler ou déplacer. Rappels par SMS bientôt.",
       },
       {
         titre: "Une page pro à partager",
@@ -58,7 +58,7 @@ export const t = {
     inclus: [
       "Page de réservation à votre nom et à vos couleurs",
       "Agenda pour toute l'équipe",
-      "Confirmations et rappels automatiques",
+      "Confirmations et rappels par email (SMS bientôt)",
       "Catalogue de modèles avec photos",
       "Avis de vos clients",
     ],
@@ -71,7 +71,7 @@ export const t = {
       },
       {
         question: "Comment se passe le paiement ?",
-        reponse: `Vous commencez gratuitement, sans rien payer. Ensuite ${prix} par mois ${ensuite}, par MTN MoMo, Moov Money ou Celtiis Cash : les numéros sont indiqués dans votre espace, rubrique Abonnement.`,
+        reponse: `Vous commencez gratuitement, sans rien payer. Ensuite ${prix} par mois ${ensuite}, par MTN MoMo ou Moov Money : les numéros sont indiqués dans votre espace, rubrique Abonnement.`,
       },
       {
         question: "Et si un client réserve avec un faux numéro ?",
@@ -391,7 +391,7 @@ Vous n'avez pas créé de compte ? Ignorez ce message.`,
     prix: "Prix",
     actif: "Proposé à la réservation",
     coiffeurs: "Coiffeurs qui réalisent ce service",
-    aucunCoiffeur: "Ajoutez d'abord des coiffeurs dans l'onglet Équipe.",
+    aucunCoiffeur: "Pas encore de coiffeur : enregistrez ce service, vous l'attribuerez depuis la fiche du coiffeur (onglet Équipe).",
     supprimer: "Supprimer ce service",
     confirmerSuppression: "Supprimer définitivement ce service ?",
     suppressionImpossible:
@@ -409,7 +409,7 @@ Vous n'avez pas créé de compte ? Ignorez ce message.`,
     photo: "Photo",
     actif: "Actif (visible et réservable)",
     services: "Services réalisés",
-    aucunService: "Ajoutez d'abord des services dans l'onglet Services.",
+    aucunService: "Pas encore de service : enregistrez ce coiffeur, vous lui attribuerez des services depuis l'onglet Services.",
     supprimer: "Supprimer ce coiffeur",
     confirmerSuppression: "Supprimer définitivement ce coiffeur ?",
     suppressionImpossible:

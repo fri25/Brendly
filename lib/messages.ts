@@ -67,16 +67,30 @@ function quand(c: ContexteMessage): string {
   return formatInTimeZone(c.debut, c.fuseau, "EEE dd/MM 'à' HH:mm", { locale: fr });
 }
 
-/** Tronque un nom trop long pour garder des SMS courts. */
-function court(texte: string | undefined, max = 30): string {
+/**
+ * Tronque un nom trop long pour garder des SMS courts. Coupe de préférence
+ * entre deux mots, sans marque (« Tresses africaines (longues) » → « Tresses
+ * africaines ») ; un mot coupé au milieu reçoit un point d'abréviation.
+ * La ponctuation laissée en bout de coupe (« ( », « - », « , »…) est retirée.
+ */
+export function court(texte: string | undefined, max = 30): string {
   if (!texte) return "";
-  return texte.length > max ? `${texte.slice(0, max - 1)}.` : texte;
+  const t = texte.trim();
+  if (t.length <= max) return t;
+  const nettoyer = (s: string) => s.replace(/[^\p{L}\p{N}]+$/u, "");
+  const espace = t.lastIndexOf(" ", max);
+  if (espace >= max / 2) {
+    const mots = nettoyer(t.slice(0, espace));
+    if (mots) return mots;
+  }
+  const coupe = nettoyer(t.slice(0, max - 1));
+  return coupe ? `${coupe}.` : t.slice(0, max);
 }
 
 // Noms coupés (24 / 20) et lien court : chaque message tient en UN SMS (tests/messages.test.ts).
 export const MESSAGES = {
   demande: (c: ContexteMessage) =>
-    `${court(c.salon, 24)} : demande reçue, RDV le ${quand(c)} (${court(c.service, 20)}). Le salon va confirmer. Suivi : ${c.lien}`,
+    `${court(c.salon, 24)} : demande envoyée, RDV le ${quand(c)} (${court(c.service, 20)}). Le salon va confirmer. Suivi : ${c.lien}`,
   confirmation: (c: ContexteMessage) =>
     `${court(c.salon, 24)} : RDV confirmé le ${quand(c)} (${court(c.service, 20)}). Annuler ou déplacer : ${c.lien}`,
   rappel: (c: ContexteMessage) =>
