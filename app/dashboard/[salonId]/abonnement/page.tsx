@@ -6,6 +6,7 @@ import { HistoriquePaiements, type Paiement } from "@/components/historique-paie
 import { Alerte, Badge, Carte, EnTetePage } from "@/components/ui";
 import { dateSuspension, echeance, joursRestants, type EtatAbonnement } from "@/lib/abonnement";
 import { lireParametres } from "@/lib/abonnement-serveur";
+import { comptesPaiementAffiches } from "@/lib/config-paiement";
 import { formaterPrix } from "@/lib/format";
 import { exigerSalon } from "@/lib/salon";
 import { formaterTelephone } from "@/lib/telephone";
@@ -36,6 +37,7 @@ export default async function PageAbonnement({ params }: { params: Promise<{ sal
   const maintenant = new Date();
   const date = (d: Date | null) => (d ? formatInTimeZone(d, salon.fuseau_horaire, "d MMMM yyyy", { locale: fr }) : "—");
   const prix = formaterPrix(parametres.prix_mensuel, parametres.devise);
+  const comptes = comptesPaiementAffiches(parametres.comptes_paiement);
 
   let situation: React.ReactNode = null;
   if (abonnement) {
@@ -69,17 +71,18 @@ export default async function PageAbonnement({ params }: { params: Promise<{ sal
       <Carte className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-bold">{ta.commentPayer}</h2>
-          <p className="text-sm">{parametres.comptes_paiement.length ? ta.payerSur(prix) : ta.aucunCompte}</p>
+          <p className="text-sm">{comptes.length ? ta.payerSur(prix) : ta.aucunCompte}</p>
+          {comptes.length > 0 && <p className="text-sm text-attenue">{ta.consigneMotif}</p>}
         </div>
-        {parametres.comptes_paiement.length > 0 && (
+        {comptes.length > 0 && (
           <ul className="flex flex-col gap-2">
-            {parametres.comptes_paiement.map((c) => (
+            {comptes.map((c) => (
               <li key={c.moyen} className="flex flex-col gap-3 rounded-xl border border-bordure bg-fond p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-semibold uppercase tracking-wide text-attenue">{t.moyensPaiement[c.moyen]}</span>
                   <span className="font-mono text-lg font-bold tabular-nums">{formaterTelephone(c.numero)}</span>
                   <span className="text-sm text-attenue">
-                    {ta.beneficiaire} : <span className="font-medium text-texte">{c.beneficiaire}</span>
+                    {ta.beneficiaire} : <span className="font-medium text-texte break-words">{c.beneficiaire}</span>
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
